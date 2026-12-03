@@ -349,10 +349,15 @@ function sndUpdate(){ document.querySelectorAll('.sndbtn').forEach(b=>{ b.textCo
 function sndToggle(){ S.voice=!S.voice; LS.set('sound',S.voice); if(!S.voice) ttsStop(); sndUpdate(); toast(lang==='ar'?(S.voice?'الصوت يعمل: التنبيهات والتعليمات':'الصوت متوقف'):(S.voice?'Sound ON: warnings and voice directions':'Sound OFF: no warnings or voice'),2200); }
 function ttsNative(){ try{ const C=window.Capacitor; if(!(C&&C.isNativePlatform&&C.isNativePlatform())) return null; if(!window.__tts) window.__tts=C.registerPlugin('TextToSpeech'); return window.__tts; }catch(e){ return null; } }
 function ttsStop(){ try{ const n=ttsNative(); if(n) n.stop().catch(()=>{}); else if(window.speechSynthesis) window.speechSynthesis.cancel(); }catch{} }
-function webSpeak(text,L){ try{ if(!('speechSynthesis' in window)) return; const u=new SpeechSynthesisUtterance(text); u.lang=L; speechSynthesis.cancel(); speechSynthesis.speak(u);}catch{} }
+function webSpeak(text,L){ try{ if(!('speechSynthesis' in window)) return; const u=new SpeechSynthesisUtterance(text); u.lang=L; try{ const vs=speechSynthesis.getVoices()||[]; const v=vs.find(v=>/^ar([-_]EG)?/i.test(v.lang)&&/EG/i.test(v.lang))||vs.find(v=>/^ar/i.test(v.lang)); if(v) u.voice=v; }catch{} speechSynthesis.cancel(); speechSynthesis.speak(u);}catch{} }
+// speech-only vowelization: Arabic TTS reads undiacritized colloquial words with MSA phonology (خش->"khash").
+// Vowelized forms are applied to the SPOKEN text only; on-screen strings stay clean.
+const AR_TTS=(()=>{const P=[['كاميرا سرعة أمامك','كَامِيرَا سُرْعَة قُدَّامَك'],['خد بالك','خُد بَالَك'],['على طول','عَلى طُول'],['يلا بينا','يَلَّا بِينَا'],['بالسلامة','بِالسَّلَامَة'],['هيتغير','هَيْتِغَيَّر'],['النزلة','النِّزْلَة'],['الطلعة','الطُّلْعَة'],['الكوبري','الكُبْرِي'],['التفرعة','التَّفْرِعَة'],['المحطة','المَحَطَّة'],['المخرج','المَخْرَج'],['السرعة','السُّرْعَة'],['المسموحة','المَسْمُوحَة'],['الطريق','الطَّرِيق'],['الدوّار','الدُّوَّار'],['الحارة','الحَارَة'],['الشمال','الشِّمَال'],['اليمين','اليِمِين'],['بيانات','بَيَانَات'],['خليك','خَلِّيك'],['كمّل','كَمِّل'],['اطلع','اِطْلَع'],['انزل','اِنْزِل'],['ادخل','اِدْخُل'],['وخد','وَخُد'],['خش','خُشّ'],['يمين','يِمِين'],['شمال','شِمَال'],['ميّل','مَيِّل'],['شوية','شُوَيَّة'],['جامد','جَامِد'],['عند','عِنْد'],['قفلة','قَفْلَة'],['قدامك','قُدَّامِك'],['ناحية','نَاحِيَة'],['حارات','حَارَات'],['حارة','حَارَة'],['وصلت','وِصِلْت'],['عدّيت','عِدِّيت'],['اتجاه','اِتِّجَاه'],['مفيش','مَفِيش'],['مخرج','مَخْرَج'],['لوحده','لُوَحْدُه'],['الأول','الأَوَّل'],['الثاني','التَّانِي'],['الثالث','التَّالِت'],['الرابع','الرَّابِع'],['الخامس','الخَامِس'],['على','عَلَى'],['آخر','آخِر'],['مش','مِش'],['بس','بَس'],['في','فِي']];
+  return P.map(([a,b])=>[new RegExp('(?<![\\u0621-\\u064A])'+a+'(?![\\u0621-\\u064A])','g'),b]);})();
+function arSpoken(text){ let s=String(text); for(const [re,rp] of AR_TTS) s=s.replace(re,rp); return s; }
 function speak(text){
   if(!S.voice) return;
-  try{ if(lang==='ar') text=String(text).replace(/(\d) م(?![\u0600-\u06FF])/g,'$1 متر').replace(/(\d) كم(?![\u0600-\u06FF])/g,'$1 كيلومتر');
+  try{ if(lang==='ar'){ text=String(text).replace(/(\d) م(?![\u0600-\u06FF])/g,'$1 متر').replace(/(\d) كم(?![\u0600-\u06FF])/g,'$1 كيلومتر'); text=arSpoken(text); }
     const L=lang==='ar'?'ar-EG':'en-US';
     const n=ttsNative();
     if(n){ n.speak({text:String(text),lang:L,rate:1.0,pitch:1.0,volume:1.0,queueStrategy:0}).catch(()=>webSpeak(text,L)); return; }
@@ -878,7 +883,7 @@ $('modal').addEventListener('click',e=>{ if(e.target.id==='modal'&&LS.get('conse
   new ResizeObserver(()=>{ if(!dragging&&cur>4){ cur=off(); sh.style.transform=`translateY(${cur}px)`; placeFabs(); } }).observe(sh);
 })();
 document.querySelectorAll('.sndbtn').forEach(b=>b.onclick=sndToggle); sndUpdate(); applyLang(); renderCats(); renderQR(); $('speedo').onclick=()=>{ const v=!LS.get('spdWarn',true); LS.set('spdWarn',v); toast(v?t('spdOn'):t('spdOff'),2500); }; addEventListener('resize',placeCats); try{initMap();}catch(e){console.log("map init failed",e.message)} loadEvents(); setInterval(loadEvents,60000); consent();
-window.__S=S; window.__test={instruction,startNav,prepRoute,onFix,fetchRoutes,fetchValhalla,decodeShape,vhRoute,planRoute,avoidAhead,openReroute,sendReport,offerAltMidTrip,speak,sndToggle,ttsNative,renderSummary,showCard};
+window.__S=S; window.__test={instruction,startNav,prepRoute,onFix,fetchRoutes,fetchValhalla,decodeShape,vhRoute,planRoute,avoidAhead,openReroute,sendReport,offerAltMidTrip,speak,arSpoken,webSpeak,sndToggle,ttsNative,renderSummary,showCard};
 
 new ResizeObserver(placeFabs).observe($('sheet')); addEventListener('resize',()=>{placeFabs();placeCats();}); placeFabs();
 

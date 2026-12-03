@@ -9,5 +9,5 @@ window.APP_CONFIG = {
   STYLE_URL: "https://tiles.openfreemap.org/styles/liberty",
   PRIVACY_URL: "https://example.com/privacy",        // replaced when hosting exists
   VERSION: "0.1-review",
-  APP_VER: "1.1.39"
+  APP_VER: "1.1.40"
 };
