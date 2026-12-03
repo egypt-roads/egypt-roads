@@ -155,6 +155,40 @@ function vhRoute(tp){
       steps.push({distance:(m.length||0)*1000,duration:m.time||0,name:(m.street_names&&m.street_names[0])||'',maneuver:{type:mm[0],modifier:mm[1]||undefined,location:c[li]||coords[base]||[0,0]},intersections:[]}); }); });
   const s=tp.summary||{}; return {distance:(s.length||0)*1000,duration:s.time||0,geometry:{type:'LineString',coordinates:coords},legs:[{steps}],_engine:'valhalla'};
 }
+// ---------- TomTom traffic-aware routing via our Cloudflare proxy (key stays server-side) ----------
+// These routes carry REAL live ETAs (traffic=true). They skip the expected/live corridor
+// adjustments - their duration is already the traffic-aware one. Honest label shown in summary.
+const TT_MOD=a=>{ if(a==null||isNaN(a)) return undefined; const A=Math.abs(a); const mag=A<30?'slight ':A<140?'':'sharp '; return a>0?mag+'right':mag+'left'; };
+function ttRoute(rt){
+  const coords=[]; (rt.legs||[]).forEach(l=>(l.points||[]).forEach(p=>coords.push([p.longitude,p.latitude])));
+  const ins=(rt.guidance&&rt.guidance.instructions)||[]; const sum=rt.summary||{};
+  const steps=[];
+  for(let i=0;i<ins.length;i++){ const g=ins[i], next=ins[i+1];
+    let type='turn', m2=TT_MOD(g.turnAngleInDecimalDegrees);
+    if(g.instructionType==='LOCATION_DEPARTURE'){ type='depart'; m2=undefined; }
+    else if(g.instructionType==='LOCATION_ARRIVAL'||g.instructionType==='LOCATION_WAYPOINT'){ type=(i===ins.length-1)?'arrive':'new name'; m2=undefined; }
+    else if(g.instructionType==='DIRECTION_INFO'){ type='new name'; m2='straight'; }
+    else if(g.instructionType==='ROAD_CHANGE'){ type='new name'; }
+    else if(g.instructionType==='TURN'&&g.junctionType==='BIFURCATION') type='fork';
+    else if(g.instructionType==='TURN'&&g.junctionType==='ROUNDABOUT') type='roundabout';
+    const man={type,modifier:m2,location:[g.point.longitude,g.point.latitude]};
+    if(g.roundaboutExitNumber!=null) man.exit=g.roundaboutExitNumber;
+    steps.push({distance:Math.max(0,(next?next.routeOffsetInMeters:sum.lengthInMeters||0)-(g.routeOffsetInMeters||0)),
+      duration:Math.max(0,(next?next.travelTimeInSeconds:sum.travelTimeInSeconds||0)-(g.travelTimeInSeconds||0)),
+      name:g.street||'',mode:'driving',maneuver:man,intersections:[]});
+  }
+  return {distance:sum.lengthInMeters||0,duration:sum.travelTimeInSeconds||0,
+    _ttFree:(sum.noTrafficTravelTimeInSeconds||0),_ttDelay:(sum.trafficDelayInSeconds||0),
+    geometry:{type:'LineString',coordinates:coords},legs:[{steps}],_engine:'tomtom',_ttLive:true};
+}
+async function fetchTomTomRoutes(from,to){
+  if(!CFG.TRAFFIC_PROXY_URL) return [];
+  try{ const u=`${CFG.TRAFFIC_PROXY_URL}/route?from=${from[0]},${from[1]}&to=${to[0]},${to[1]}&alts=3`;
+    const r=await fetchT(u,{headers:{'X-ER-Client':'egypt-roads'}},10000); const j=await r.json();
+    if(!j||!j.routes) return [];
+    return j.routes.map(ttRoute).filter(r=>r.geometry.coordinates.length>1&&r.distance>0).slice(0,3);
+  }catch(e){ return []; }
+}
 async function fetchValhalla(from,to,via){
   const locs=[{lat:from[1],lon:from[0]}]; if(via) locs.push({lat:via[1],lon:via[0]}); locs.push({lat:to[1],lon:to[0]});
   const q=encodeURIComponent(JSON.stringify({locations:locs,costing:'auto',alternates:2,units:'kilometers'}));
@@ -269,7 +303,7 @@ function congDelay(r,now,skip){ // expected extra minutes from curated chokepoin
     if(add>0){ delay+=add; names.push(lang==='ar'?zn.name_ar:zn.name_en); } }
   return {delay:Math.min(delay,60),zones:names};
 }
-function applyCongestion(r,now){ const lv=liveDelay(r); const c=congDelay(r,now,lv.covered); r._liveDelay=lv.delay; r._liveZones=lv.zones; r._liveClosed=lv.closed; r._congDelay=c.delay; r._congZones=c.zones; r._adj=r.duration+(c.delay+lv.delay)*60; return r; }
+function applyCongestion(r,now){ if(r._ttLive){ r._liveDelay=0;r._liveZones=[];r._liveClosed=[];r._congDelay=0;r._congZones=[];r._adj=r.duration; return r; } const lv=liveDelay(r); const c=congDelay(r,now,lv.covered); r._liveDelay=lv.delay; r._liveZones=lv.zones; r._liveClosed=lv.closed; r._congDelay=c.delay; r._congZones=c.zones; r._adj=r.duration+(c.delay+lv.delay)*60; return r; }
 function rankRoutes(rs){ return rs.sort((a,b)=>((a._adj!=null?a._adj:a.duration))-((b._adj!=null?b._adj:b.duration))); }
 
 // ---------- corridor anchor candidates: make sure the known Cairo axes are always in the running ----------
@@ -301,11 +335,24 @@ async function planRoute(opts){
   if(Math.hypot(dLat,dLon)<0.1){ S.routes=[];S.route=null; $('summary').textContent=t('samePoint'); return; }
   $('summary').textContent=t('routing');
   try{
-    const base=await fetchRoutes(S.from,S.to);
+    // TomTom (live traffic ETAs) and OSRM/Valhalla (steps + fallback) run in parallel; either may fail independently
+    const [base,ttRoutes]=await Promise.all([fetchRoutes(S.from,S.to).catch(()=>[]), fetchTomTomRoutes(S.from,S.to)]);
     const anchors=await anchorCandidates(S.from,S.to);
-    const all=base.concat(anchors);
-    const dedup=[]; for(const r of all){ if(dedup.some(o=>Math.abs(o.distance-r.distance)<0.03*Math.max(r.distance,1)&&Math.abs(o.duration-r.duration)<0.05*Math.max(r.duration,1))) continue; dedup.push(r); }
-    S.routes=dedup.map(prepRoute).map(r=>applyCongestion(r)); rankRoutes(S.routes); S.routes=S.routes.slice(0,4); analyseRoutes();
+    if(!base.length&&!ttRoutes.length) throw new Error('NoRoute');
+    const all=base.concat(ttRoutes,anchors);
+    // dedupe: the same physical route can come from two engines with different ETAs.
+    // Distance alone cannot tell same-road from same-length (a 28.1 km Salah Salem route and a
+    // 28.2 km Autostrad route are different roads), so compare geometry: sample points along one
+    // route and measure their median distance to the other. Only merge when the paths really match.
+    const sameRoute=(a,b)=>{ if(Math.abs(a.distance-b.distance)>=0.06*Math.max(a.distance,1)) return false;
+      const gA=a.geometry.coordinates,gB=b.geometry.coordinates,n=Math.min(gA.length,60),ds=[];
+      for(let i=0;i<n;i++){ const p=gA[Math.floor(i*gA.length/n)]; let bd=1e9;
+        for(let j=0;j<gB.length;j++){ const d=Math.hypot((p[0]-gB[j][0])*111*Math.cos(p[1]*Math.PI/180),(p[1]-gB[j][1])*111); if(d<bd)bd=d; }
+        ds.push(bd); }
+      ds.sort((x,y)=>x-y); return ds[Math.floor(ds.length*0.9)]<0.2 && ds[ds.length-1]<0.35; };
+    const dedup=[]; for(const r of all){ const k=dedup.findIndex(o=>sameRoute(o,r));
+      if(k>=0){ if(r._ttLive&&!dedup[k]._ttLive){ r._viaAnchor=r._viaAnchor||dedup[k]._viaAnchor; dedup[k]=r; } else dedup[k]._viaAnchor=dedup[k]._viaAnchor||r._viaAnchor; continue; } dedup.push(r); }
+    S.routes=dedup.map(prepRoute).map(r=>applyCongestion(r)); rankRoutes(S.routes); S.routes=S.routes.slice(0,4).concat(S.routes.slice(4).filter(r=>r._viaAnchor)).slice(0,5); analyseRoutes(); // corridor anchor candidates always survive the cut
     // prefer the alternative with fewest reports only if it is not much slower; never claims to avoid them
     selectRoute(0,true); setTimeout(offerAlt,900); recordTrip();
   }catch(e){ if(opts&&opts.keepOnFail&&S.route){ renderSummary(); renderSteps(); toast(t('cachedTrip'),3200); } else { S.routes=[];S.route=null; $('summary').textContent=t('noroute'); } }
@@ -399,6 +446,7 @@ function renderSummary(){ setTimeout(placeFabs,30); if(window.__backSched) __bac
   } else h+=`<div><small>${t('routeClear')}</small></div>`;
   if(r._liveZones&&r._liveZones.length) h+=`<div class="infoline">🟢 ${t('congLive')}: +${r._liveDelay} ${lang==='ar'?'د':'min'} (${esc(r._liveZones.join(lang==='ar'?'، ':', '))}</div>`;
   if(r._liveClosed&&r._liveClosed.length) h+=`<div class="warnline">⛔ ${t('congClosedNow')}: ${esc(r._liveClosed.join(lang==='ar'?'، ':', '))}</div>`;
+  if(r._ttLive) h+=`<div class="infoline">⏱ ${t('ttLiveEta')}</div>`;
   if(S.live&&anyColored(r)) h+=`<div><small>🟢 ${t('congFree')} · 🟡 ${t('congMed')} · 🔴 ${t('congHeavy')} — ${t('congLegend')}</small></div>`;
   if(S.live&&((r._liveZones||[]).length||(r._liveClosed||[]).length)){ const ga=S.live.generated_at?new Date(S.live.generated_at):null; const hh=ga?String(ga.getHours()).padStart(2,'0')+':'+String(ga.getMinutes()).padStart(2,'0'):''; h+=`<div><small>${t('congLiveSrc')}${hh?' · '+t('congLiveAge')+' '+hh:''}</small></div>`; }
   if(S.cong){ h+=`<div class="infoline">🕒 ${t('congExp')}${r._congDelay>0?': +'+r._congDelay+(lang==='ar'?' د':' min')+' ('+esc(r._congZones.join(lang==='ar'?'، ':', '))+')':''}</div><div><small>${t('congNotLive')}</small></div>`;
@@ -750,9 +798,20 @@ function openSearch(which){
   box.innerHTML=`<h3>${t('search')}</h3><input id="q" placeholder="${t('searchHint')}" autocomplete="off" enterkeyhint="search"><div id="qres"></div><button class="btn" id="qmore" style="display:none">${t('searchMore')}</button> <button class="btn" id="qx">${t('cancel')}</button>`;
   $('qx').onclick=()=>{ openPicker(which,'list'); }; const q=$('q'); q.focus(); let tm,seq=0,items=[];
   const nm=f=>{const p=f.properties;return [p.name,p.street,p.city||p.county,p.state,p.country].filter(Boolean).join('، ');};
-  const show=()=>{ $('qres').innerHTML=items.map((f,i)=>`<button class="btn" style="display:block;width:100%;text-align:start;margin:4px 0" data-i="${i}">${esc(f._n)}</button>`).join('')||'—';
-    $('qres').querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const f=items[+b.dataset.i];const pt=f.geometry.coordinates; m.hidden=true; pickStaged={which,pt,label:f._n,zoom:12}; if(mapReady) map.easeTo({center:pt,zoom:12}); openPicker(which,'list');}); };
-  const merge=list=>{ list.forEach(f=>{ f._n=f._n||nm(f); if(!items.some(x=>Math.abs(x.geometry.coordinates[0]-f.geometry.coordinates[0])<0.0008&&Math.abs(x.geometry.coordinates[1]-f.geometry.coordinates[1])<0.0008)) items.push(f); }); };
+  const arNm=s=>s.replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/ؤ/g,'و').replace(/ئ/g,'ي');
+  const show=()=>{ rank(); $('qres').innerHTML=items.map((f,i)=>{ const p=f.properties||{}; const head=p.name||p.street||''; const rest=[p.name&&p.street?p.street:'',p.district||p.city||p.county,p.state].filter(Boolean).join('، '); return `<button class="btn" style="display:block;width:100%;text-align:start;margin:4px 0" data-i="${i}"><b>${esc(head)}</b>${rest?` <small style="opacity:.65">${esc(rest)}</small>`:''}</button>`; }).join('')||'—';
+    $('qres').querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const f=items[+b.dataset.i];const p=f.properties||{};const pt=f.geometry.coordinates; m.hidden=true; pickStaged={which,pt,label:f._short||f._n,zoom:12}; if(mapReady) map.easeTo({center:pt,zoom:12}); openPicker(which,'list');}); };
+  const CLS={motorway:5,trunk:5,primary:4,aerodrome:4,secondary:3,tertiary:2,airfield:2,residential:1,helipad:0};
+  const rank=()=>{ const c=mapReady?map.getCenter():{lng:31.23,lat:30.05}; const q0=arNm(q.value.trim());
+    const sc=f=>{ const p=f.properties||{}; const n=arNm(p.name||p.street||''); let s=0;
+      if(n&&n===q0) s+=100; else if(n&&(n.startsWith(q0)||q0.startsWith(n))) s+=40;
+      s+=(CLS[p.osm_value]||0)*8;
+      const d=Math.hypot((f.geometry.coordinates[0]-c.lng)*111*Math.cos(c.lat*Math.PI/180),(f.geometry.coordinates[1]-c.lat)*111);
+      s-=Math.min(d,80)*0.5; return s; };
+    items.sort((a,b)=>sc(b)-sc(a)); };
+  const merge=list=>{ list.forEach(f=>{ const p=f.properties||{}; f._n=f._n||nm(f); f._short=f._short||[p.name||p.street||'',p.district||p.city||p.county||p.state||''].filter(Boolean).join('، ');
+    if(!items.some(x=>Math.abs(x.geometry.coordinates[0]-f.geometry.coordinates[0])<0.0008&&Math.abs(x.geometry.coordinates[1]-f.geometry.coordinates[1])<0.0008)
+      && !items.some(x=>arNm((x.properties||{}).name||'')===arNm(p.name||'')&&arNm(p.name||'')!==''&&Math.hypot((x.geometry.coordinates[0]-f.geometry.coordinates[0])*111*Math.cos(f.geometry.coordinates[1]*Math.PI/180),(x.geometry.coordinates[1]-f.geometry.coordinates[1])*111)<2.5)) items.push(f); }); };
   async function photon(v,my){ const c=map.getCenter(); const r=await fetchT(`${CFG.GEOCODER_URL}/api/?q=${encodeURIComponent(v)}&limit=15&lang=${lang==='ar'?'default':'en'}&lat=${c.lat}&lon=${c.lng}&location_bias_scale=0.3`,null,12000); const j=await r.json(); if(my!==seq) return; merge(j.features||[]); }
   async function nominatim(v,my){ // only on explicit request (Enter / button): Nominatim's policy forbids search-as-you-type
     const r=await fetchT(`${CFG.NOMINATIM_URL}/search?format=geojson&limit=15&addressdetails=1&accept-language=${lang==='ar'?'ar,en':'en'}&q=${encodeURIComponent(v)}`,null,15000); const j=await r.json(); if(my!==seq) return;
@@ -1006,7 +1065,7 @@ $('modal').addEventListener('click',e=>{ if(e.target.id==='modal'&&LS.get('conse
   new ResizeObserver(()=>{ if(!dragging&&cur>4){ cur=off(); sh.style.transform=`translateY(${cur}px)`; placeFabs(); } }).observe(sh);
 })();
 document.querySelectorAll('.sndbtn').forEach(b=>b.onclick=sndToggle); sndUpdate(); applyLang(); renderCats(); renderQR(); $('speedo').onclick=()=>{ const v=!LS.get('spdWarn',true); LS.set('spdWarn',v); toast(v?t('spdOn'):t('spdOff'),2500); }; addEventListener('resize',placeCats); try{initMap();}catch(e){console.log("map init failed",e.message)} loadEvents(); setInterval(loadEvents,60000); consent();
-window.__S=S; window.__test={instruction,startNav,prepRoute,onFix,fetchRoutes,fetchValhalla,decodeShape,vhRoute,planRoute,avoidAhead,openReroute,sendReport,offerAltMidTrip,speak,arSpoken,webSpeak,sndToggle,ttsNative,renderSummary,showCard,loadCongestion,congDelay,applyCongestion,rankRoutes,loadLiveTraffic,liveDelay,routeColored,corridorAt,anchorCandidates,planRoute};
+window.__S=S; window.__test={instruction,startNav,prepRoute,onFix,fetchRoutes,fetchValhalla,decodeShape,vhRoute,planRoute,avoidAhead,openReroute,sendReport,offerAltMidTrip,speak,arSpoken,webSpeak,sndToggle,ttsNative,renderSummary,showCard,loadCongestion,congDelay,applyCongestion,rankRoutes,loadLiveTraffic,liveDelay,routeColored,corridorAt,anchorCandidates,planRoute,fetchTomTomRoutes,ttRoute,slimRoute,useTrip};
 
 new ResizeObserver(placeFabs).observe($('sheet')); addEventListener('resize',()=>{placeFabs();placeCats();}); placeFabs();
 
