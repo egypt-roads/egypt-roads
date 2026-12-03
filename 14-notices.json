@@ -1,0 +1,19 @@
+{
+ "updated": "2026-12-03T13:12:03Z",
+ "notices": [
+  {
+   "id": "gtm-shawqi-2026-12",
+   "source": "official",
+   "kind": "closure",
+   "title_ar": "غلق كلي بمحور أحمد شوقي باتجاه محور السادات، والتحويل للطريق الخدمي",
+   "title_en": "Full closure on Ahmed Shawqi Axis toward El Sadat Axis, diverted to the service road",
+   "lat": 30.0573,
+   "lon": 31.4606,
+   "radius": 400,
+   "starts": 1796076300000,
+   "ends": 1796681100000,
+   "source_url": "https://alnaharegypt.com/1206819",
+   "source_date": "2026-12-01"
+  }
+ ]
+}
