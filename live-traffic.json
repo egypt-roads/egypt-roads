@@ -9,10 +9,10 @@
    "lat": 30.057,
    "radius": 2500,
    "region": "cairo",
-   "currentSpeed": 19,
+   "currentSpeed": 18,
    "freeFlowSpeed": 28,
-   "ratio": 0.679,
-   "confidence": 0.964,
+   "ratio": 0.643,
+   "confidence": 0.962,
    "closed": false,
    "live": true
   },
@@ -54,9 +54,9 @@
    "lat": 30.038,
    "radius": 2500,
    "region": "cairo",
-   "currentSpeed": 40,
+   "currentSpeed": 38,
    "freeFlowSpeed": 50,
-   "ratio": 0.8,
+   "ratio": 0.76,
    "confidence": 1,
    "closed": false,
    "live": true
@@ -69,10 +69,10 @@
    "lat": 30.062,
    "radius": 2200,
    "region": "cairo",
-   "currentSpeed": 14,
+   "currentSpeed": 18,
    "freeFlowSpeed": 18,
-   "ratio": 0.778,
-   "confidence": 0.84,
+   "ratio": 1.0,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -84,9 +84,9 @@
    "lat": 30.05,
    "radius": 2500,
    "region": "cairo",
-   "currentSpeed": 19,
+   "currentSpeed": 20,
    "freeFlowSpeed": 31,
-   "ratio": 0.613,
+   "ratio": 0.645,
    "confidence": 1,
    "closed": false,
    "live": true
@@ -114,10 +114,10 @@
    "lat": 30.11,
    "radius": 3500,
    "region": "cairo",
-   "currentSpeed": 37,
-   "freeFlowSpeed": 43,
-   "ratio": 0.86,
-   "confidence": 0.752,
+   "currentSpeed": 44,
+   "freeFlowSpeed": 44,
+   "ratio": 1.0,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -162,7 +162,7 @@
    "currentSpeed": 34,
    "freeFlowSpeed": 42,
    "ratio": 0.81,
-   "confidence": 0.995,
+   "confidence": 0.994,
    "closed": false,
    "live": true
   },
@@ -174,9 +174,9 @@
    "lat": 29.99,
    "radius": 3000,
    "region": "cairo",
-   "currentSpeed": 64,
+   "currentSpeed": 62,
    "freeFlowSpeed": 69,
-   "ratio": 0.928,
+   "ratio": 0.899,
    "confidence": 0.993,
    "closed": false,
    "live": true
@@ -204,9 +204,9 @@
    "lat": 30.02,
    "radius": 4000,
    "region": "cairo",
-   "currentSpeed": 59,
+   "currentSpeed": 51,
    "freeFlowSpeed": 59,
-   "ratio": 1.0,
+   "ratio": 0.864,
    "confidence": 1,
    "closed": false,
    "live": true
@@ -234,9 +234,9 @@
    "lat": 31.22,
    "radius": 3000,
    "region": "alex",
-   "currentSpeed": 23,
-   "freeFlowSpeed": 45,
-   "ratio": 0.511,
+   "currentSpeed": 27,
+   "freeFlowSpeed": 46,
+   "ratio": 0.587,
    "confidence": 1,
    "closed": false,
    "live": true
@@ -249,10 +249,10 @@
    "lat": 31.3,
    "radius": 3000,
    "region": "alex",
-   "currentSpeed": 25,
+   "currentSpeed": 24,
    "freeFlowSpeed": 32,
-   "ratio": 0.781,
-   "confidence": 0.952,
+   "ratio": 0.75,
+   "confidence": 0.95,
    "closed": false,
    "live": true
   },
@@ -279,10 +279,10 @@
    "lat": 30.79,
    "radius": 2200,
    "region": "delta",
-   "currentSpeed": 18,
-   "freeFlowSpeed": 24,
-   "ratio": 0.75,
-   "confidence": 0.912,
+   "currentSpeed": 19,
+   "freeFlowSpeed": 25,
+   "ratio": 0.76,
+   "confidence": 0.909,
    "closed": false,
    "live": true
   },
@@ -349,24 +349,6 @@
  ],
  "areas": [
   {
-   "key": "cairo",
-   "name_ar": "القاهرة الكبرى",
-   "name_en": "Greater Cairo",
-   "incidents": 676,
-   "closed": 113,
-   "roadworks": 159,
-   "live": true
-  },
-  {
-   "key": "alex",
-   "name_ar": "إسكندرية",
-   "name_en": "Alexandria",
-   "incidents": 113,
-   "closed": 15,
-   "roadworks": 4,
-   "live": true
-  },
-  {
    "key": "delta",
    "name_ar": "الدلتا",
    "name_en": "Delta",
@@ -382,6 +364,24 @@
    "incidents": 8,
    "closed": 3,
    "roadworks": 0,
+   "live": true
+  },
+  {
+   "key": "cairo",
+   "name_ar": "القاهرة الكبرى",
+   "name_en": "Greater Cairo",
+   "incidents": 679,
+   "closed": 113,
+   "roadworks": 158,
+   "live": true
+  },
+  {
+   "key": "alex",
+   "name_ar": "إسكندرية",
+   "name_en": "Alexandria",
+   "incidents": 118,
+   "closed": 15,
+   "roadworks": 4,
    "live": true
   }
  ],
@@ -452,7 +452,7 @@
    "checked_at": "2026-12-03T16:09:39+00:00"
   }
  ],
- "generated_at": "2026-12-03T16:09:39+00:00",
+ "generated_at": "2026-12-03T16:11:33+00:00",
  "upper_checked_at": "2026-12-03T16:09:39+00:00",
  "source": "TomTom Traffic API",
  "attribution": "Live traffic data © TomTom"
