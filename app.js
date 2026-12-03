@@ -128,8 +128,38 @@ async function loadEvents(){
 
 // ---------- routing ----------
 async function fetchRoutes(from,to){
-  const via=(S.via&&S.viaTo===JSON.stringify(to))?`${S.via[0]},${S.via[1]};`:''; const u=`${CFG.ROUTER_URL}/route/v1/driving/${from[0]},${from[1]};${via}${to[0]},${to[1]}?steps=true&overview=full&geometries=geojson&alternatives=3`;
-  const r=await fetchT(u,null,20000); const j=await r.json(); if(j.code!=='Ok') throw new Error(j.code); return j.routes;
+  const via=(S.via&&S.viaTo===JSON.stringify(to))?S.via:null;
+  const viaStr=via?`${via[0]},${via[1]};`:'';
+  const u=`${CFG.ROUTER_URL}/route/v1/driving/${from[0]},${from[1]};${viaStr}${to[0]},${to[1]}?steps=true&overview=full&geometries=geojson&alternatives=3`;
+  let routes=[];
+  try{ const r=await fetchT(u,null,20000); const j=await r.json(); if(j.code!=='Ok') throw new Error(j.code); routes=j.routes||[]; }catch(e){ routes=[]; }
+  // fallback engine: top up to 3 alternatives from the Valhalla public demo when OSRM returns fewer
+  if(routes.length<3){ try{ routes=routes.concat(await fetchValhalla(from,to,via)); }catch{} }
+  if(!routes.length) throw new Error('NoRoute');
+  const out=[]; for(const r of routes){ if(out.some(o=>Math.abs(o.distance-r.distance)<0.03*Math.max(r.distance,1)&&Math.abs(o.duration-r.duration)<0.05*Math.max(r.duration,1))) continue; out.push(r); if(out.length>=3) break; }
+  return out;
+}
+// ---------- fallback engine: Valhalla public demo (no key, review use only) ----------
+function decodeShape(str){ let i=0,lat=0,lon=0; const coords=[];
+  while(i<str.length){ let b,shift=0,res=0; do{ b=str.charCodeAt(i++)-63; res|=(b&0x1f)<<shift; shift+=5; }while(b>=0x20); lat+=(res&1)?~(res>>1):(res>>1);
+    shift=0; res=0; do{ b=str.charCodeAt(i++)-63; res|=(b&0x1f)<<shift; shift+=5; }while(b>=0x20); lon+=(res&1)?~(res>>1):(res>>1);
+    coords.push([lon/1e6,lat/1e6]); }
+  return coords;
+}
+const VH_MAN={1:['depart',''],2:['depart','right'],3:['depart','left'],4:['arrive',''],5:['arrive','right'],6:['arrive','left'],7:['new name','straight'],8:['continue','straight'],9:['turn','slight right'],10:['turn','right'],11:['turn','sharp right'],12:['turn','uturn'],13:['turn','uturn'],14:['turn','sharp left'],15:['turn','left'],16:['turn','slight left'],17:['on ramp','straight'],18:['on ramp','right'],19:['on ramp','left'],20:['off ramp','right'],21:['off ramp','left'],22:['fork','straight'],23:['fork','right'],24:['fork','left'],25:['merge','straight'],26:['roundabout',''],27:['exit roundabout',''],33:['merge','right'],34:['merge','left'],35:['fork','right'],36:['fork','left']};
+function vhRoute(tp){
+  const legs=tp.legs||[], coords=[], steps=[];
+  legs.forEach(l=>{ const c=decodeShape(l.shape||''); if(coords.length&&c.length) c.shift(); const base=coords.length; coords.push(...c);
+    (l.maneuvers||[]).forEach(m=>{ const mm=VH_MAN[m.type]; if(!mm) return; const li=Math.min(m.begin_shape_index||0,Math.max(c.length-1,0));
+      steps.push({distance:(m.length||0)*1000,duration:m.time||0,name:(m.street_names&&m.street_names[0])||'',maneuver:{type:mm[0],modifier:mm[1]||undefined,location:c[li]||coords[base]||[0,0]},intersections:[]}); }); });
+  const s=tp.summary||{}; return {distance:(s.length||0)*1000,duration:s.time||0,geometry:{type:'LineString',coordinates:coords},legs:[{steps}],_engine:'valhalla'};
+}
+async function fetchValhalla(from,to,via){
+  const locs=[{lat:from[1],lon:from[0]}]; if(via) locs.push({lat:via[1],lon:via[0]}); locs.push({lat:to[1],lon:to[0]});
+  const q=encodeURIComponent(JSON.stringify({locations:locs,costing:'auto',alternates:2,units:'kilometers'}));
+  const r=await fetchT(`${CFG.ROUTER2_URL}/route?json=${q}`,null,20000); const j=await r.json();
+  const trips=[]; if(j.trip) trips.push(j.trip); (j.alternates||[]).forEach(a=>{ if(a.trip) trips.push(a.trip); });
+  return trips.map(vhRoute).filter(r=>r.geometry.coordinates.length>1);
 }
 function prepRoute(r){
   const g=r.geometry.coordinates, cum=[0]; for(let i=1;i<g.length;i++) cum.push(cum[i-1]+hav(g[i-1],g[i]));
@@ -217,7 +247,7 @@ function laneInfo(prev){ // lanes at the last intersection of the step before th
   const lo=valid[0], hi=valid[valid.length-1], leftSide=hi<n/2, rightSide=lo>=n/2;
   const where=leftSide?t('lanesLeft'):rightSide?t('lanesRight'):t('lanesMid');
   const nums=valid.map(i=>i+1).join('، ');
-  return {text:`${t('laneUse')} ${where} (${lang==='ar'?'من اليسار':'from the left'}: ${nums})`, side:leftSide?'L':rightSide?'R':'M'};
+  return {text:`${t('laneUse')} ${where} (${lang==='ar'?'من الشمال':'from the left'}: ${nums})`, side:leftSide?'L':rightSide?'R':'M'};
 }
 function arSide(mod){ const r=/right/.test(mod), l=/left/.test(mod); if(!r&&!l) return ''; return ' على '+(r?'اليمين':'الشمال')+(/slight/.test(mod)?' شوية':''); }
 function instruction(step,prev){
@@ -235,8 +265,8 @@ function instruction(step,prev){
     case 'exit roundabout': case 'exit rotary': main=t('continue')+to; icon='⬆'; break;
     case 'fork': main=(dir==='L'?t('fork_left'):dir==='R'?t('fork_right'):t('fork'))+to; icon=dir==='L'?'↖':dir==='R'?'↗':'⑂'; break;
     case 'merge': main=`${t('merge')} ${name||''}`.trim(); icon='↗'; break;
-    case 'on ramp': main=(bridge?t('bridgeUp'):(lang==='ar'?'المدخل'+arSide(mod):t('onramp')))+to; icon=bridge?'⤴':(dirIcon[mod]||'↗'); break;
-    case 'off ramp': main=(bridge?t('bridgeDown'):(lang==='ar'?'الطلعة'+arSide(mod):t('offramp')))+(step.exits?` ${t('exit')} ${step.exits}`:'')+to; icon=bridge?'⤵':(dirIcon[mod]||'↘'); break;
+    case 'on ramp': main=(bridge?t('bridgeUp'):t('rampUp')+arSide(mod))+to; icon=bridge?'⤴':(dirIcon[mod]||'↗'); break;
+    case 'off ramp': main=(bridge?t('bridgeDown'):t('rampDown')+arSide(mod))+(step.exits?` ${t('exit')} ${step.exits}`:'')+to; icon=bridge?'⤵':(dirIcon[mod]||'↘'); break;
     case 'end of road': main=`${t('endroad')} ${tm(mod)||''}${to}`; icon=dirIcon[mod]||'⬆'; break;
     case 'continue': case 'new name': main=(mod==='straight'||!mod?t('continue'):tm(mod))+to; icon=dirIcon[mod]||'⬆'; break;
     default: main=(tm(mod)||t('continue'))+to; icon=dirIcon[mod]||'⬆';
@@ -399,11 +429,15 @@ function onFix(pos,speed,sim){
   if(!sim){ if(s.d>120){ if(++n.off>=3){ n.off=0; toast(t('offRoute')); S.from=pos; reroute(pos); return; } } else n.off=0; n.along=s.along; }
   const along=sim?n.along*r._scale:s.along*r._scale; // metres along OSRM distance
   navExtras(n,r,pos,sim?n.along:s.along,speed,sim);
-  const brg=prevFix?bearing(prevFix,pos):bearing(...[pos,pointAt(r,Math.min(r._len,n.along+30))]);
-  if(sim||prevFix) map.easeTo({center:pos,bearing:brg,zoom:16.5,pitch:55,duration:sim?220:900,easing:x=>x});
   // current step
   let idx=0; for(let i=0;i<r._steps.length;i++){ if(r._steps[i]._at<=along+1) idx=i; } const next=Math.min(idx+1,r._steps.length-1);
   n.stepIdx=idx; const nstep=r._steps[next], toMan=Math.max(0,(nstep._at||r.distance)-along);
+  // decision-point auto-zoom: entrance/ramp/exit/fork ahead -> zoom in close, restore after
+  const dpTy=/^(fork|merge|on ramp|off ramp)$/.test(nstep.maneuver.type);
+  const zTrig=Math.max(250,(n.speed||13)*12); // ~12s ahead, min 250m
+  const camZ=(dpTy&&toMan<=zTrig)?18:16.5;
+  const brg=prevFix?bearing(prevFix,pos):bearing(...[pos,pointAt(r,Math.min(r._len,n.along+30))]);
+  if(sim||prevFix) map.easeTo({center:pos,bearing:brg,zoom:camZ,pitch:55,duration:sim?220:900,easing:x=>x});
   const v=n.speed, far=Math.max(900,v*50), near=Math.max(300,v*20), now=Math.max(60,v*5);
   const ins=instruction(nstep,r._steps[next-1]);
   $('hudIcon').textContent=ins.icon; $('hudDist').textContent=fmtDist(toMan); $('hudInstr').textContent=ins.main; $('hudLane').textContent=ins.lane;
@@ -844,7 +878,7 @@ $('modal').addEventListener('click',e=>{ if(e.target.id==='modal'&&LS.get('conse
   new ResizeObserver(()=>{ if(!dragging&&cur>4){ cur=off(); sh.style.transform=`translateY(${cur}px)`; placeFabs(); } }).observe(sh);
 })();
 document.querySelectorAll('.sndbtn').forEach(b=>b.onclick=sndToggle); sndUpdate(); applyLang(); renderCats(); renderQR(); $('speedo').onclick=()=>{ const v=!LS.get('spdWarn',true); LS.set('spdWarn',v); toast(v?t('spdOn'):t('spdOff'),2500); }; addEventListener('resize',placeCats); try{initMap();}catch(e){console.log("map init failed",e.message)} loadEvents(); setInterval(loadEvents,60000); consent();
-window.__S=S; window.__test={instruction,startNav,prepRoute,onFix,fetchRoutes,planRoute,avoidAhead,openReroute,sendReport,offerAltMidTrip,speak,sndToggle,ttsNative,renderSummary,showCard};
+window.__S=S; window.__test={instruction,startNav,prepRoute,onFix,fetchRoutes,fetchValhalla,decodeShape,vhRoute,planRoute,avoidAhead,openReroute,sendReport,offerAltMidTrip,speak,sndToggle,ttsNative,renderSummary,showCard};
 
 new ResizeObserver(placeFabs).observe($('sheet')); addEventListener('resize',()=>{placeFabs();placeCats();}); placeFabs();
 
