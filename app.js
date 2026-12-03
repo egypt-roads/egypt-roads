@@ -75,6 +75,7 @@ function initMap(){
     map.on('mouseenter','ev-dot',()=>map.getCanvas().style.cursor='pointer'); map.on('mouseleave','ev-dot',()=>map.getCanvas().style.cursor='');
     map.on('click',e=>{ if(S._evClick){S._evClick=false;return;} $('card').hidden=true; if(S.pick) onPick(e.lngLat); });
     map.on('moveend',()=>{clearTimeout(S._mv);S._mv=setTimeout(loadEvents,800);});
+    loadCongestion();
     locate(true).then(p=>{if(p)map.jumpTo({center:p,zoom:11});else map.fitBounds([[24.9,22.0],[36.6,31.7]],{padding:20,duration:0});}).finally(()=>restoreTrip());
     drawEvents(); drawPoints(); poiInit(); poiDraw(); initMe(); camInit(); pinInit();
   });
@@ -188,21 +189,43 @@ function hitLabel(h){ const e=h.e, ar=lang==='ar'; const nm=e.source==='official
   return `${nm||''}${age?' · '+age:''} · ${tag}${e.demo?(ar?' (عيّنة)':' (demo sample)'):''}`; }
 function offerAlt(){ try{
   if(S.nav||!S.routes||S.routes.length<2) return; const cur=S.route, ch=blockHits(cur); if(!ch.length) return;
-  let bi=-1; S.routes.forEach((r,i)=>{ if(r===cur) return; const n=blockHits(r).length; if(n<ch.length&&(bi<0||n<blockHits(S.routes[bi]).length||(n===blockHits(S.routes[bi]).length&&r.duration<S.routes[bi].duration))) bi=i; });
-  if(bi<0) return; const alt=S.routes[bi], ar=lang==='ar', dm=Math.round((alt.duration-cur.duration)/60), dd=alt.distance-cur.distance;
+  let bi=-1; S.routes.forEach((r,i)=>{ if(r===cur) return; const n=blockHits(r).length, adj=x=>x._adj!=null?x._adj:x.duration; if(n<ch.length&&(bi<0||n<blockHits(S.routes[bi]).length||(n===blockHits(S.routes[bi]).length&&adj(r)<adj(S.routes[bi])))) bi=i; });
+  if(bi<0) return; const alt=S.routes[bi], ar=lang==='ar', dm=Math.round(((alt._adj!=null?alt._adj:alt.duration)-(cur._adj!=null?cur._adj:cur.duration))/60), dd=alt.distance-cur.distance;
   const dtxt=(dm>=0?'+':'-')+Math.abs(dm)+(ar?' د':' min'); const left=blockHits(alt).length;
   const m=$('modal'),box=$('modalBox'); m.hidden=false;
   box.innerHTML=`<h3>⚑ ${ar?'فيه إغلاق على الطريق ده':'Closure on this route'}</h3><ul>${ch.slice(0,3).map(h=>`<li>${esc(hitLabel(h))}</li>`).join('')}</ul><p>${ar?`المسار البديل ${dtxt} (${fmtDist(Math.abs(dd))} ${dd>=0?'أطول':'أقصر'})، ${left?'وفيه '+left+' بلاغ برضه':'من غير بلاغات إغلاق معروفة'}. ممكن يكون في إغلاقات مش مبلّغ عنها.`:`The alternative is ${dtxt} (${fmtDist(Math.abs(dd))} ${dd>=0?'longer':'shorter'}) and has ${left?left+' report(s) too':'no known closure reports'}. Reports can be incomplete or out of date.`}</p><button class="btn primary" id="altYes">${ar?'استخدم البديل ('+dtxt+')':'Use the alternative ('+dtxt+')'}</button><button class="btn" id="altNo">${ar?'ابقَ على هذا المسار':'Keep this route'}</button>`;
   $('altYes').onclick=()=>{ m.hidden=true; selectRoute(bi,true); };
   $('altNo').onclick=()=>{ m.hidden=true; };
 }catch(e){ console.log('offerAlt',e&&e.message); } }
+// ---------- expected congestion (NOT live traffic): curated chokepoint table ----------
+async function loadCongestion(){
+  let j=null;
+  if(CFG.CONGESTION_URL){ try{ const r=await fetchT(CFG.CONGESTION_URL+(CFG.CONGESTION_URL.includes('?')?'&':'?')+'_='+Date.now(),null,8000); j=await r.json(); if(j&&j.zones&&j.zones.length) LS.set('cacheCong',j); else j=null; }catch{ j=null; } }
+  if(!j) j=LS.get('cacheCong',null);
+  if(!j){ try{ j=await (await fetchT('congestion.json',null,5000)).json(); }catch{ j=null; } }
+  S.cong=(j&&j.zones)?j:null;
+  if(S.routes&&S.routes.length){ S.routes.forEach(r=>applyCongestion(r)); rankRoutes(S.routes); renderSummary(); }
+}
+function congDelay(r,now){ // expected extra minutes from curated chokepoints the route passes; NOT live traffic
+  const zs=(S.cong&&S.cong.zones)||[]; if(!zs.length||!r||!r._cum) return {delay:0,zones:[]};
+  const d=now||new Date(), day=d.getDay(), kind=day===5?'fri':(day===6?'sat':'work'), hr=d.getHours()+d.getMinutes()/60;
+  let delay=0; const names=[];
+  for(const zn of zs){ const s=snap(r,[zn.lon,zn.lat]); if(s.d>(zn.radius||2500)) continue;
+    const pk=(zn.peaks&&zn.peaks[kind])||[]; let add=0;
+    for(const w of pk){ if(hr>=w[0]&&hr<w[1]&&w[2]>add) add=w[2]; }
+    if(add>0){ delay+=add; names.push(lang==='ar'?zn.name_ar:zn.name_en); } }
+  return {delay:Math.min(delay,60),zones:names};
+}
+function applyCongestion(r,now){ const c=congDelay(r,now); r._congDelay=c.delay; r._congZones=c.zones; r._adj=r.duration+c.delay*60; return r; }
+function rankRoutes(rs){ return rs.sort((a,b)=>((a._adj!=null?a._adj:a.duration))-((b._adj!=null?b._adj:b.duration))); }
+
 async function planRoute(){
   if(!S.from||!S.to) return;
   const dLat=(S.from[1]-S.to[1])*111, dLon=(S.from[0]-S.to[0])*111*Math.cos(S.from[1]*Math.PI/180);
   if(Math.hypot(dLat,dLon)<0.1){ S.routes=[];S.route=null; $('summary').textContent=t('samePoint'); return; }
   $('summary').textContent=t('routing');
   try{
-    S.routes=(await fetchRoutes(S.from,S.to)).map(prepRoute).sort((a,b)=>a.duration-b.duration).slice(0,3); analyseRoutes();
+    S.routes=(await fetchRoutes(S.from,S.to)).map(prepRoute).map(r=>applyCongestion(r)); rankRoutes(S.routes); S.routes=S.routes.slice(0,3); analyseRoutes();
     // prefer the alternative with fewest reports only if it is not much slower; never claims to avoid them
     selectRoute(0,true); setTimeout(offerAlt,900); recordTrip();
   }catch(e){ S.routes=[];S.route=null; $('summary').textContent=t('noroute'); }
@@ -282,7 +305,9 @@ window.placeFabs=placeFabs; function placeFabs(){ const s=$('sheet'),f=$('fabs')
 function renderSummary(){ setTimeout(placeFabs,30); if(window.__backSched) __backSched(); document.body.classList.toggle('hasRoute',!!S.route);
   const el=$('summary'); $('backRouteBtn').hidden=!S.route||!!S.nav; if(!S.route){ if(!S.from&&!S.to) el.innerHTML=`<span>${lang==='ar'?'اختر نقطة البداية والوجهة للبدء.':'Choose a start and destination to begin.'}</span>`; return; }
   const r=S.route, hits=r._hits||[];
-  let h=`<b>${fmtTime(r.duration)}</b> · ${fmtDist(r.distance)}`;
+  const adjDur=r._adj!=null?r._adj:r.duration;
+  let h=`<b>${fmtTime(adjDur)}</b> · ${fmtDist(r.distance)}`;
+  if(r._congDelay>0) h+=` <small>· 🕒 +${r._congDelay} ${lang==='ar'?'د':'min'}</small>`;
   if(S.routes.length>1) h+=` <small>(${S.routes.length} ${lang==='ar'?'مسارات':'routes'})</small>`;
   h+=` <small>· ${r._toll?t('tollYes'):t('tollNo')}</small>`;
   if(r._agri) h+=` <small style="white-space:nowrap">· 🌾 ${t('agriNote')}</small>`;
@@ -291,8 +316,14 @@ function renderSummary(){ setTimeout(placeFabs,30); if(window.__backSched) __bac
   if(hits.length){ const off=hits.filter(x=>x.e.source==='official').length, us=hits.length-off;
     h+=`<div class="${off?'infoline':'warnline'}" id="hitsLine" style="cursor:pointer">⚑ ${hits.length} ${t('routeHits')}: ${off?off+' '+t('officialNotice'):''}${off&&us?' + ':''}${us?us+' '+t('userReport'):''}${hits.some(x=>x.e.demo)?' ('+t('demoSample')+')':''} <small>· ${t('hitsTap')}</small></div><div><small>${t('noReroute')}</small></div>`;
   } else h+=`<div><small>${t('routeClear')}</small></div>`;
+  if(S.cong){ h+=`<div class="infoline">🕒 ${t('congExp')}${r._congDelay>0?': +'+r._congDelay+(lang==='ar'?' د':' min')+' ('+esc(r._congZones.join(lang==='ar'?'، ':', '))+')':''}</div><div><small>${t('congNotLive')}</small></div>`;
+    const minD=Math.min(...S.routes.map(x=>x.distance)); const best=S.routes[0];
+    if(r===best&&best.distance>minD+1000){ const dd=(best.distance-minD)/1000;
+      const fastestFree=Math.min(...S.routes.filter(x=>x.distance<=minD+500).map(x=>x._adj!=null?x._adj:x.duration));
+      const dm2=Math.round((fastestFree-adjDur)/60);
+      if(dm2>=3) h+=`<div><small>⚖ ${lang==='ar'?`أطول بـ ${dd.toFixed(1)} كم بس أسرع بحوالي ${dm2} دقيقة مع الزحمة المتوقعة`:`${dd.toFixed(1)} km longer but about ${dm2} min faster with expected congestion`}</small></div>`; } }
   if(!inEgypt(S.from||r.geometry.coordinates[0])) h+=`<div><small>🌍 ${t('driversOnly')}</small></div>`;
-  if(S.routes.length>1) h+=`<div class="rchips" style="margin-top:6px">`+S.routes.map((x,i)=>`<button class="btn" style="flex:none;padding:6px 10px;margin-inline-end:6px;${i===S.sel?'border-color:#0b6b5a;background:#e4f4ef':''}" data-r="${i}">${i===0?t('bestRoute')+' · ':t('alt')+' '+i+' · '}${fmtTime(x.duration)}${x._toll?' · 💰':''}${x._agri?' · 🌾':''} · ⚑${(x._hits||[]).length}</button>`).join('')+`</div>`;
+  if(S.routes.length>1) h+=`<div class="rchips" style="margin-top:6px">`+S.routes.map((x,i)=>`<button class="btn" style="flex:none;padding:6px 10px;margin-inline-end:6px;${i===S.sel?'border-color:#0b6b5a;background:#e4f4ef':''}" data-r="${i}">${i===0?t('bestRoute')+' · ':t('alt')+' '+i+' · '}${fmtTime(x._adj!=null?x._adj:x.duration)}${x._toll?' · 💰':''}${x._agri?' · 🌾':''} · ⚑${(x._hits||[]).length}</button>`).join('')+`</div>`;
   h+=`<div><small>${t('tollEst')}</small></div>`;
   el.innerHTML=h; el.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>selectRoute(+b.dataset.r,false));
   const hl=$('hitsLine'); if(hl) hl.onclick=()=>openHits();
@@ -461,7 +492,7 @@ function onFix(pos,speed,sim){
       speak(`${t('closureAhead')} ${t('ahead')} ${fmtDist(Math.max(dd,0))}. ${label}. ${t('noReroute')}.`); clearTimeout(n.alT); n.alT=setTimeout(()=>{if(S.nav)setBanner();},9000); } }
   if(along>=r.distance-25&&!n.done){ n.done=1; speak(t('arrive')); $('hudInstr').textContent=t('arrive'); $('hudIcon').textContent='🏁'; if(!sim) setTimeout(stopNav,4000); }
 }
-async function reroute(from){ try{ const rs=(await fetchRoutes(from,S.to)).map(prepRoute); rs.forEach(r=>r._hits=routeEvents(r)); S.routes=rs; const n=S.nav; S.route=rs[0]; n.fired={};n.evFired={};n.progIdx=0;n.along=0; map.getSource('route').setData({type:'Feature',geometry:rs[0].geometry}); }catch{ toast(t('noroute')); } }
+async function reroute(from){ try{ const rs=(await fetchRoutes(from,S.to)).map(prepRoute).map(r=>applyCongestion(r)); rankRoutes(rs); rs.forEach(r=>r._hits=routeEvents(r)); S.routes=rs; const n=S.nav; S.route=rs[0]; n.fired={};n.evFired={};n.progIdx=0;n.along=0; map.getSource('route').setData({type:'Feature',geometry:rs[0].geometry}); }catch{ toast(t('noroute')); } }
 
 // ---------- mid-trip reroute ----------
 function bearingDeg(a,b){ const la1=rad(a[1]),la2=rad(b[1]),dl=rad(b[0]-a[0]); const y=Math.sin(dl)*Math.cos(la2), x=Math.cos(la1)*Math.sin(la2)-Math.sin(la1)*Math.cos(la2)*Math.cos(dl); return (Math.atan2(y,x)*180/Math.PI+360)%360; }
@@ -489,7 +520,7 @@ async function avoidAhead(){
   for(const via of [destPt(ahead,brg+90,2200),destPt(ahead,brg-90,2200)]){
     try{ const rs=(await fetchRoutesVia(pos,via,S.to)).map(prepRoute); rs.forEach(r=>r._hits=routeEvents(r)); all.push(...rs); }catch(e){}
   }
-  const ok=all.filter(r=>!passesNear(r,ahead,180)).sort((a,b)=>a.duration-b.duration);
+  const ok=all.filter(r=>!passesNear(r,ahead,180)); ok.forEach(r=>applyCongestion(r)); rankRoutes(ok);
   if(ok.length){ applyNavRoutes(ok); toast(t('rerouteOk'),2500); }
   else toast(t('rerouteFail'),5000);
 }
@@ -883,7 +914,7 @@ $('modal').addEventListener('click',e=>{ if(e.target.id==='modal'&&LS.get('conse
   new ResizeObserver(()=>{ if(!dragging&&cur>4){ cur=off(); sh.style.transform=`translateY(${cur}px)`; placeFabs(); } }).observe(sh);
 })();
 document.querySelectorAll('.sndbtn').forEach(b=>b.onclick=sndToggle); sndUpdate(); applyLang(); renderCats(); renderQR(); $('speedo').onclick=()=>{ const v=!LS.get('spdWarn',true); LS.set('spdWarn',v); toast(v?t('spdOn'):t('spdOff'),2500); }; addEventListener('resize',placeCats); try{initMap();}catch(e){console.log("map init failed",e.message)} loadEvents(); setInterval(loadEvents,60000); consent();
-window.__S=S; window.__test={instruction,startNav,prepRoute,onFix,fetchRoutes,fetchValhalla,decodeShape,vhRoute,planRoute,avoidAhead,openReroute,sendReport,offerAltMidTrip,speak,arSpoken,webSpeak,sndToggle,ttsNative,renderSummary,showCard};
+window.__S=S; window.__test={instruction,startNav,prepRoute,onFix,fetchRoutes,fetchValhalla,decodeShape,vhRoute,planRoute,avoidAhead,openReroute,sendReport,offerAltMidTrip,speak,arSpoken,webSpeak,sndToggle,ttsNative,renderSummary,showCard,loadCongestion,congDelay,applyCongestion,rankRoutes};
 
 new ResizeObserver(placeFabs).observe($('sheet')); addEventListener('resize',()=>{placeFabs();placeCats();}); placeFabs();
 
