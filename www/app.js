@@ -763,7 +763,7 @@ function showCard(e){
   if(official) h+=`${t('until')} ${new Date(e.ends).toLocaleString(lang==='ar'?'ar-EG':'en-GB')}${e.source_date&&e.source_date!=='demo'?' · '+e.source_date:''}`;
   else h+=`${ageText(e.created)} · ${e.confirms||0} ${t('confirms')}${e.note?`<br>${esc(e.note)}`:''}`;
   h+=`</div><div class="row">`;
-  if(official) h+=`<button data-a="src">${t('open')}</button>`; else h+=`<button data-a="ok">${t('confirm')}</button><button data-a="gone">${t('gone')}</button><button data-a="flag">${t('flag')}</button><button data-a="block">${t('block')}</button>`;
+  if(official) h+=`<button data-a="src">${t('open')}</button>`; else h+=`<button data-a="ok">${t('confirm')}</button><button data-a="gone">${t('gone')}</button><button data-a="flag">${t('flag')}</button><button data-a="block">${t('block')}</button>${e.by==='me'?`<button data-a="del" class="danger">${t('deleteMyReport')}</button>`:''}`;
   h+=`</div>`; c.innerHTML=h; c.hidden=false;
   c.querySelectorAll('button').forEach(b=>b.onclick=()=>cardAction(e,b.dataset.a));
 }
@@ -772,6 +772,7 @@ async function cardAction(e,a){
   try{
     if(a==='src'){ if(/^https:\/\//.test(e.source_url||'')) window.open(e.source_url,'_blank','noopener,noreferrer'); return; }
     if(a==='block'){ if(e.by){S.blocked.push(e.by);LS.set('blocked',S.blocked);} $('card').hidden=true; await loadEvents(); toast(t('rated')); return; }
+    if(a==='del'){ if(DEMO){ LS.set('demoReports',LS.get('demoReports',[]).filter(r=>r.id!==e.id)); } else { try{ await api('/api/reports/'+encodeURIComponent(e.id),{method:'DELETE'}); }catch{} } $('card').hidden=true; toast(t('deleted')); loadEvents(); return; }
     if(DEMO){ const rs=LS.get('demoReports',[]); const x=rs.find(r=>r.id===e.id); if(x){ if(a==='ok'){x.confirms=(x.confirms||0)+1;x.expires=Math.max(x.expires,Date.now()+2*3600e3);} if(a==='gone'||a==='flag'){ rs.splice(rs.indexOf(x),1);} LS.set('demoReports',rs);} }
     else if(a==='flag') await api('/api/reports/flag',{method:'POST',body:JSON.stringify({id:e.id,device,reason:'user_flag'})});
     else await api('/api/reports/vote',{method:'POST',body:JSON.stringify({id:e.id,device,vote:a==='ok'?'confirm':'gone'})});
@@ -789,14 +790,19 @@ function openReport(){
     if(!sel.size){ toast(t('reportPickOne'),2500); return; }
     const pos=(S.nav&&S.nav.lastFix)||S.me||[map.getCenter().lng,map.getCenter().lat]; const note=$('rnote').value.slice(0,140); m.hidden=true; await sendReport([...sel],pos,note); };
 }
+function undoReports(ids){ // remove exactly the reports a mistaken send just created (demo: local; live: best-effort DELETE)
+  ids=ids.filter(Boolean); if(!ids.length) return;
+  if(DEMO){ LS.set('demoReports',LS.get('demoReports',[]).filter(r=>!ids.includes(r.id))); loadEvents(); toast(t('deleted')); }
+  else Promise.all(ids.map(id=>api('/api/reports/'+encodeURIComponent(id),{method:'DELETE'}).catch(()=>{}))).then(()=>{ loadEvents(); toast(t('deleted')); });
+}
 async function sendReport(kinds,pos,note){ // one report per selected condition, same place and note
-  const ks=[].concat(kinds);
+  const ks=[].concat(kinds); const made=[];
   try{
     for(const kind of ks){
-      if(DEMO){ const rs=LS.get('demoReports',[]); const now=Date.now(); rs.push({id:'local-'+now+'-'+kind,source:'user',kind,lon:pos[0],lat:pos[1],note,created:now,expires:now+4*3600e3,confirms:0,by:'me'}); LS.set('demoReports',rs); }
-      else await api('/api/reports',{method:'POST',body:JSON.stringify({kind,lat:pos[1],lon:pos[0],note,device})});
+      if(DEMO){ const rs=LS.get('demoReports',[]); const now=Date.now(); const id='local-'+now+'-'+kind; rs.push({id,source:'user',kind,lon:pos[0],lat:pos[1],note,created:now,expires:now+4*3600e3,confirms:0,by:'me'}); LS.set('demoReports',rs); made.push(id); }
+      else { const j=await api('/api/reports',{method:'POST',body:JSON.stringify({kind,lat:pos[1],lon:pos[0],note,device})}); if(j&&j.id) made.push(j.id); }
     }
-    toast(t('thanks')); loadEvents(); if(ks.includes('closure')&&S.nav) offerAltMidTrip();
+    toast(t('thanks'),8000,{label:t('undo'),fn:()=>undoReports(made)}); loadEvents(); if(ks.includes('closure')&&S.nav) offerAltMidTrip();
   }catch(e){ toast(e.status===429?t('ratelimited'):t('fail')); loadEvents(); }
 }
 function openOffline(){
@@ -1154,7 +1160,7 @@ $('modal').addEventListener('click',e=>{ if(e.target.id==='modal'&&LS.get('conse
   new ResizeObserver(()=>{ if(!dragging&&cur>4){ cur=off(); sh.style.transform=`translateY(${cur}px)`; placeFabs(); } }).observe(sh);
 })();
 document.querySelectorAll('.sndbtn').forEach(b=>b.onclick=sndToggle); sndUpdate(); applyLang(); renderCats(); renderQR(); $('speedo').onclick=()=>{ const v=!LS.get('spdWarn',true); LS.set('spdWarn',v); toast(v?t('spdOn'):t('spdOff'),2500); }; addEventListener('resize',placeCats); try{initMap();}catch(e){console.log("map init failed",e.message)} loadEvents(); setInterval(loadEvents,60000); consent();
-window.__S=S; window.__test={instruction,startNav,voiceLine,voiceKind,vpick,prepRoute,onFix,fetchRoutes,fetchValhalla,decodeShape,vhRoute,planRoute,avoidAhead,openReroute,sendReport,offerAltMidTrip,speak,arSpoken,webSpeak,sndToggle,ttsNative,renderSummary,showCard,loadCongestion,congDelay,applyCongestion,rankRoutes,loadLiveTraffic,liveDelay,routeColored,corridorAt,anchorCandidates,planRoute,fetchTomTomRoutes,ttRoute,slimRoute,useTrip};
+window.__S=S; window.__test={instruction,startNav,voiceLine,voiceKind,vpick,pointAt,camApply,prepRoute,onFix,fetchRoutes,fetchValhalla,decodeShape,vhRoute,planRoute,avoidAhead,openReroute,sendReport,offerAltMidTrip,speak,arSpoken,webSpeak,sndToggle,ttsNative,renderSummary,showCard,loadCongestion,congDelay,applyCongestion,rankRoutes,loadLiveTraffic,liveDelay,routeColored,corridorAt,anchorCandidates,planRoute,fetchTomTomRoutes,ttRoute,slimRoute,useTrip};
 
 new ResizeObserver(placeFabs).observe($('sheet')); addEventListener('resize',()=>{placeFabs();placeCats();}); placeFabs();
 
