@@ -1,0 +1,50 @@
+name: live-traffic
+# Refreshes app/www/live-traffic.json (ephemeral current state, no history).
+# The TomTom key lives only in this repo's Actions secrets; it never ships
+# in the APK or the public repo.
+on:
+  schedule:
+    - cron: "13 * * * *"      # full refresh: 23 corridors + Cairo/Alex incident boxes
+    - cron: "17 */2 * * *"    # Delta + Canal incident boxes (quota budget)
+    - cron: "41 3 * * *"      # daily Upper Egypt coverage probe (5 points)
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency:
+  group: live-traffic
+  cancel-in-progress: true
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Full refresh (hourly)
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '13 * * * *'
+        env:
+          TOMTOM_KEY: ${{ secrets.TOMTOM_KEY }}
+          OUT_PATH: live-traffic.json
+        run: python3 server/traffic_update.py full
+      - name: Delta + Canal incidents (every 2h)
+        if: github.event.schedule == '17 */2 * * *'
+        env:
+          TOMTOM_KEY: ${{ secrets.TOMTOM_KEY }}
+          OUT_PATH: live-traffic.json
+        run: python3 server/traffic_update.py north
+      - name: Upper Egypt probe (daily)
+        if: github.event.schedule == '41 3 * * *'
+        env:
+          TOMTOM_KEY: ${{ secrets.TOMTOM_KEY }}
+          OUT_PATH: live-traffic.json
+        run: python3 server/traffic_update.py upper
+      - name: Publish to Pages branch
+        run: |
+          git config user.name "egypt-roads-bot"
+          git config user.email "bot@users.noreply.github.com"
+          if git diff --quiet live-traffic.json 2>/dev/null && git ls-files --error-unmatch live-traffic.json >/dev/null 2>&1; then
+            echo "no change"
+          else
+            git add live-traffic.json
+            git commit -m "live-traffic refresh [skip ci]"
+            git push
+          fi
