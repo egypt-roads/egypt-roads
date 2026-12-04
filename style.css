@@ -132,3 +132,5 @@ body.pinning #modal{display:none!important}
 #hudSnd.off{background:#0006}
 .sndbtn.off{opacity:.65}
 #hudMain{padding-inline-end:56px}
+/* v1.1.48: #top spans the full width and sat above the chips (z5 vs z4), swallowing every tap/scroll on them. Let empty parts of #top pass touches through and lift chips above it. */
+#top{pointer-events:none}#top>*{pointer-events:auto}#cats{z-index:6}
