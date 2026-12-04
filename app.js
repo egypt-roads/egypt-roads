@@ -38,7 +38,7 @@ function applyLang(){
   if(S.nav) setBanner();
   if(mapReady) setMapLabels();
 }
-function endLabel(id){ if(S[id]) return (S.lab&&S.lab[id])||t('pinned'); return id==='from'?t('from'):t('to'); }
+function endLabel(id){ if(S[id]){ const l=(S.lab&&S.lab[id])||t('pinned'); const p=l.split('،').map(x=>x.trim()).filter(Boolean); return p.slice(0,2).join('، '); } return id==='from'?t('from'):t('to'); }
 function fillSelects(){
   for(const id of ['from','to']){ const el=$(id); el.innerHTML=''; const o=document.createElement('option'); o.value=''; o.textContent=endLabel(id); el.appendChild(o); }
 }
@@ -75,7 +75,7 @@ function initMap(){
     map.on('mouseenter','ev-dot',()=>map.getCanvas().style.cursor='pointer'); map.on('mouseleave','ev-dot',()=>map.getCanvas().style.cursor='');
     map.on('click',e=>{ if(S._evClick){S._evClick=false;return;} $('card').hidden=true; if(S.pick) onPick(e.lngLat); });
     map.on('moveend',()=>{clearTimeout(S._mv);S._mv=setTimeout(loadEvents,800);});
-    loadCongestion(); loadLiveTraffic();
+    loadCongestion(); loadLiveTraffic(); loadTolls();
     locate(true).then(p=>{if(p)map.jumpTo({center:p,zoom:11});else map.fitBounds([[24.9,22.0],[36.6,31.7]],{padding:20,duration:0});}).finally(()=>restoreTrip());
     drawEvents(); drawPoints(); poiInit(); poiDraw(); initMe(); camInit(); pinInit();
   });
@@ -201,8 +201,23 @@ function prepRoute(r){
   r._cum=cum; r._len=cum[cum.length-1]; r._scale=r.distance/(r._len||1);
   const steps=[]; r.legs.forEach(l=>l.steps.forEach(s=>steps.push(s)));
   let acc=0; steps.forEach(s=>{s._at=acc; acc+=s.distance;}); r._steps=steps;
-  r._toll=steps.some(st=>TOLL_RE.test(st.name||'')); r._agri=steps.some(st=>AGRI_RE.test(st.name||'')); return r;
+  r._agri=steps.some(st=>AGRI_RE.test(st.name||'')); return r;
 }
+// ---------- tolls: measured from OpenStreetMap toll=yes road geometry (tolls.json), NOT guessed from names ----------
+let TOLLS=null, TOLLGRID=null;
+async function loadTolls(){ try{ const j=await (await fetchT('tolls.json',null,8000)).json(); TOLLS=j; TOLLGRID=new Map();
+  j.ways.forEach((w,wi)=>{ const g=w[1]; for(let i=0;i<g.length-1;i++){ const x0=Math.min(g[i][0],g[i+1][0]),x1=Math.max(g[i][0],g[i+1][0]),y0=Math.min(g[i][1],g[i+1][1]),y1=Math.max(g[i][1],g[i+1][1]);
+    for(let cx=Math.floor(x0/0.01);cx<=Math.floor(x1/0.01);cx++) for(let cy=Math.floor(y0/0.01);cy<=Math.floor(y1/0.01);cy++){ const k=cx+','+cy; let a=TOLLGRID.get(k); if(!a){a=[];TOLLGRID.set(k,a);} a.push([wi,i]); } } });
+  if(S.routes&&S.routes.length) renderSummary(); }catch{ TOLLS=null; } }
+function tollInfo(r){ if(!TOLLS||!r||!r.geometry) return null; if(r._tollInfo) return r._tollInfo;
+  const g=r.geometry.coordinates, cum=r._cum; let onM=0; const names=new Map();
+  for(let d=0; d<=r._len; d+=40){ let i=0;
+    while(i<g.length-2&&cum[i+1]<d) i++; const f=cum[i+1]>cum[i]?(d-cum[i])/(cum[i+1]-cum[i]):0; const pt=[g[i][0]+(g[i+1][0]-g[i][0])*f,g[i][1]+(g[i+1][1]-g[i][1])*f];
+    const cx=Math.floor(pt[0]/0.01), cy=Math.floor(pt[1]/0.01); let hit=null;
+    for(let dx=-1;dx<=1&&hit==null;dx++) for(let dy=-1;dy<=1&&hit==null;dy++){ const a=TOLLGRID.get((cx+dx)+','+(cy+dy)); if(!a) continue; for(const [wi,si] of a){ const w=TOLLS.ways[wi][1]; if(projSeg(pt,w[si],w[si+1]).d<=25){ hit=wi; break; } } }
+    if(hit!=null){ onM+=40; const nm=TOLLS.ways[hit][0]; if(nm) names.set(nm,(names.get(nm)||0)+40); } }
+  r._tollInfo={on:onM>=400, meters:onM, names:[...names.entries()].sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0])}; return r._tollInfo; }
+const ZOOM1=17.7, ZOOM2=18.7; // staged decision-point zoom (was 17.2 / 18)
 const TOLL_RE=/صحراوي|الدائري الإقليمي|الدائري الاقليمي|القاهرة,\s*السويس|القاهرة - السويس|السخنة|الزعفرانة|العلمين/;
 const AGRI_RE=/زراع/;
 function snap(r,p,from=0){ // returns {along (m, route-geometry), d}
@@ -303,7 +318,7 @@ function congDelay(r,now,skip){ // expected extra minutes from curated chokepoin
     if(add>0){ delay+=add; names.push(lang==='ar'?zn.name_ar:zn.name_en); } }
   return {delay:Math.min(delay,60),zones:names};
 }
-function applyCongestion(r,now){ if(r._ttLive){ r._liveDelay=0;r._liveZones=[];r._liveClosed=[];r._congDelay=0;r._congZones=[];r._adj=r.duration; return r; } const lv=liveDelay(r); const c=congDelay(r,now,lv.covered); r._liveDelay=lv.delay; r._liveZones=lv.zones; r._liveClosed=lv.closed; r._congDelay=c.delay; r._congZones=c.zones; r._adj=r.duration+(c.delay+lv.delay)*60; return r; }
+function applyCongestion(r,now){ if(r._ttLive){ r._liveDelay=0;r._liveZones=[];r._liveClosed=[];r._congDelay=0;r._congZones=[];r._adj=r.duration; return r; } const lv=liveDelay(r); r._liveDelay=lv.delay; r._liveZones=lv.zones; r._liveClosed=lv.closed; r._congDelay=0; r._congZones=[]; r._adj=r.duration+lv.delay*60; /* hand-curated expected-congestion table no longer affects ETA (v1.1.47) */ return r; }
 function rankRoutes(rs){ return rs.sort((a,b)=>((a._adj!=null?a._adj:a.duration))-((b._adj!=null?b._adj:b.duration))); }
 
 // ---------- corridor anchor candidates: make sure the known Cairo axes are always in the running ----------
@@ -335,9 +350,39 @@ async function planRoute(opts){
   if(Math.hypot(dLat,dLon)<0.1){ S.routes=[];S.route=null; $('summary').textContent=t('samePoint'); return; }
   $('summary').textContent=t('routing');
   try{
+    // a tap deep inside a large area (airport grounds, campus, base): route to the nearest MAPPED ENTRANCE of the
+    // area (OSM gates on public roads / entrance nodes, via our worker). If no entrance is mapped or the lookup
+    // fails, fall back to the nearest road on the trip side and say so honestly.
+    const areaTarget=async(tap,other)=>{ try{
+      const r=await fetchT(`${CFG.ROUTER_URL}/nearest/v1/driving/${tap[0]},${tap[1]}?number=5`,null,8000); const j=await r.json(); const w=j&&j.waypoints;
+      if(!w||!w.length) return {pt:tap,moved:0,snap:0};
+      const d0=w[0].distance||0; if(d0<300) return {pt:tap,moved:0,snap:d0};
+      const dk=(la,lo,q)=>Math.hypot((lo-q[0])*111*Math.cos(tap[1]*Math.PI/180),(la-q[1])*111); // km, q=[lon,lat]
+      const rad=Math.min(Math.max(d0*1.6,600),2500);
+      try{ const er=await fetchT(`${CFG.TRAFFIC_PROXY_URL}/entrances?lat=${tap[1]}&lon=${tap[0]}&r=${Math.round(rad)}`,{headers:{'X-ER-Client':'egypt-roads'}},9500);
+        if(er.ok){ const ej=await er.json(); const c=(ej&&ej.c)||[];
+          if(c.length){ // exclude far-side entrances (farther from the trip's other end than the tap itself, +2km grace),
+            // then nearest entrance to the tap; ties (within 300m) broken toward the other end.
+            const dTapOther=dk(tap[1],tap[0],other);
+            let pool=c.filter(g=>dk(g.lat,g.lon,other)<=dTapOther+0.5);
+            if(!pool.length) pool=c;
+            pool.sort((a,b)=>dk(a.lat,a.lon,tap)-dk(b.lat,b.lon,tap));
+            let best=pool[0]; for(const g of pool){ if(dk(g.lat,g.lon,tap)>dk(best.lat,best.lon,tap)+0.3) break; if(dk(g.lat,g.lon,other)<dk(best.lat,best.lon,other)) best=g; }
+            const dd=dk(best.lat,best.lon,tap)*1000;
+            return {pt:[best.lon,best.lat],moved:dd,snap:dd,entrance:true,seeded:!!ej.seeded}; }
+        } }catch{}
+      let best=w[0],bd=1e18;
+      for(const c2 of w){ const d=Math.hypot((c2.location[0]-other[0])*111*Math.cos(tap[1]*Math.PI/180),(c2.location[1]-other[1])*111); if(d<bd){bd=d;best=c2;} }
+      return {pt:best.location,moved:best.distance,snap:best.distance,noEntrance:true};
+    }catch{ return {pt:tap,moved:0,snap:0}; } };
+    const [snF,snT]=await Promise.all([areaTarget(S.from,S.to),areaTarget(S.to,S.from)]);
+    S.snap={from:snF.snap||0,to:snT.snap||0,fromE:!!snF.entrance,toE:!!snT.entrance};
+    const F=snF.pt, T=snT.pt;
+    if(snF.entrance||snT.entrance) toast(t('snapEntrance'),4500);
+    else if(snF.moved>=300||snT.moved>=300) toast(t('snapFar'),4500);
     // TomTom (live traffic ETAs) and OSRM/Valhalla (steps + fallback) run in parallel; either may fail independently
-    const [base,ttRoutes]=await Promise.all([fetchRoutes(S.from,S.to).catch(()=>[]), fetchTomTomRoutes(S.from,S.to)]);
-    const anchors=await anchorCandidates(S.from,S.to);
+    const [base,ttRoutes]=await Promise.all([fetchRoutes(F,T).catch(()=>[]), fetchTomTomRoutes(F,T)]);
+    const anchors=await anchorCandidates(F,T);
     if(!base.length&&!ttRoutes.length) throw new Error('NoRoute');
     const all=base.concat(ttRoutes,anchors);
     // dedupe: the same physical route can come from two engines with different ETAs.
@@ -366,7 +411,7 @@ function selectRoute(i,fit){
 }
 
 function clearRoute(){ if(S.nav) stopNav(); if(S.route) S._cleared={from:S.from,to:S.to,via:S.via||null,lab:S.lab,routes:S.routes,sel:S.sel||0};
-  S.route=null; S.routes=[]; S.sel=0; S.from=null; S.to=null; S.lab={};
+  S.route=null; S.routes=[]; S.sel=0; S.from=null; S.to=null; S.lab={}; S.snap=null;
   try{ map.getSource('route').setData({type:'FeatureCollection',features:[]}); map.getSource('route-alt').setData({type:'FeatureCollection',features:[]}); }catch{}
   fillSelects(); drawPoints(); renderSummary(); renderSteps(); saveTrip();
   if(S._cleared) toast(t('routeCleared'),5000,{label:t('undo'),fn:undoClear}); }
@@ -379,11 +424,11 @@ function undoClear(){ const c=S._cleared; S._cleared=null; if(!c||!c.routes||!c.
 // ---------- trip persistence: reopening the app resumes the planned route or the active trip ----------
 function saveTrip(){ try{
   if(!S.route){ LS.set('trip',null); return; }
-  LS.set('trip',{v:1,ts:Date.now(),from:S.from,to:S.to,via:S.via||null,lab:S.lab,routes:S.routes,sel:S.sel||0,nav:S.nav?{simulated:!!S.nav.simulated,along:S.nav.along||0}:null});
+  LS.set('trip',{v:1,ts:Date.now(),from:S.from,to:S.to,via:S.via||null,lab:S.lab,snap:S.snap||null,routes:S.routes,sel:S.sel||0,nav:S.nav?{simulated:!!S.nav.simulated,along:S.nav.along||0}:null});
 }catch{} }
 function restoreTrip(){ try{ const tr=LS.get('trip',null); if(!tr||!tr.routes||!tr.routes.length) return;
   if(Date.now()-(tr.ts||0)>6*3600e3){ LS.set('trip',null); return; }
-  S.from=tr.from||null; S.to=tr.to||null; S.via=tr.via||null; S.lab=tr.lab||{}; S.routes=tr.routes;
+  S.from=tr.from||null; S.to=tr.to||null; S.via=tr.via||null; S.lab=tr.lab||{}; S.snap=tr.snap||null; S.routes=tr.routes;
   selectRoute(Math.min(tr.sel||0,tr.routes.length-1),true);
   if(tr.nav){ startNav(!!tr.nav.simulated); if(S.nav) S.nav.along=tr.nav.along||0; toast(t('tripResumed'),2600); }
 }catch{} }
@@ -434,30 +479,26 @@ function renderSummary(){ setTimeout(placeFabs,30); if(window.__backSched) __bac
   const r=S.route, hits=r._hits||[];
   const adjDur=r._adj!=null?r._adj:r.duration;
   let h=`<b>${fmtTime(adjDur)}</b> · ${fmtDist(r.distance)}`;
-  if(r._congDelay>0) h+=` <small>· 🕒 +${r._congDelay} ${lang==='ar'?'د':'min'}</small>`;
   if(r._liveDelay>0) h+=` <small>· 🟢 +${r._liveDelay} ${lang==='ar'?'د':'min'}</small>`;
   if(S.routes.length>1) h+=` <small>(${S.routes.length} ${lang==='ar'?'مسارات':'routes'})</small>`;
-  h+=` <small>· ${r._toll?t('tollYes'):t('tollNo')}</small>`;
+  const ti=tollInfo(r); if(ti) h+=` <small>· ${ti.on?t('tollYes')+(ti.names.length?' ('+esc(ti.names.join(lang==='ar'?'، ':', '))+')':''):t('tollNo')}</small>`;
   if(r._agri) h+=` <small style="white-space:nowrap">· 🌾 ${t('agriNote')}</small>`;
+  if(S.snap&&(S.snap.from>100||S.snap.to>100)){ const parts=[];
+    if(S.snap.from>100) parts.push(`${t('snapNoteFrom')} ${fmtDist(S.snap.from)} ${t(S.snap.fromE?'snapNoteEntrance':'snapNoteRoad')}`);
+    if(S.snap.to>100) parts.push(`${t('snapNoteTo')} ${fmtDist(S.snap.to)} ${t(S.snap.toE?'snapNoteEntrance':'snapNoteRoad')}`);
+    h+=`<div><small>📍 ${parts.join(' · ')}</small></div>`; }
   const hv=(S.from&&S.to)?hav(S.from,S.to):0;
   if(hv>0&&r.distance>Math.max(2.5*hv,hv+15000)) h+=`<div class="warnline">⚠ ${t('routeOdd')}</div>`;
   if(hits.length){ const off=hits.filter(x=>x.e.source==='official').length, us=hits.length-off;
     h+=`<div class="${off?'infoline':'warnline'}" id="hitsLine" style="cursor:pointer">⚑ ${hits.length} ${t('routeHits')}: ${off?off+' '+t('officialNotice'):''}${off&&us?' + ':''}${us?us+' '+t('userReport'):''}${hits.some(x=>x.e.demo)?' ('+t('demoSample')+')':''} <small>· ${t('hitsTap')}</small></div><div><small>${t('noReroute')}</small></div>`;
-  } else h+=`<div><small>${t('routeClear')}</small></div>`;
+  } else h+=`<div class="infoline">✔ ${t('routeClear')}</div>`;
   if(r._liveZones&&r._liveZones.length) h+=`<div class="infoline">🟢 ${t('congLive')}: +${r._liveDelay} ${lang==='ar'?'د':'min'} (${esc(r._liveZones.join(lang==='ar'?'، ':', '))}</div>`;
   if(r._liveClosed&&r._liveClosed.length) h+=`<div class="warnline">⛔ ${t('congClosedNow')}: ${esc(r._liveClosed.join(lang==='ar'?'، ':', '))}</div>`;
   if(r._ttLive) h+=`<div class="infoline">⏱ ${t('ttLiveEta')}</div>`;
-  if(S.live&&anyColored(r)) h+=`<div><small>🟢 ${t('congFree')} · 🟡 ${t('congMed')} · 🔴 ${t('congHeavy')} — ${t('congLegend')}</small></div>`;
   if(S.live&&((r._liveZones||[]).length||(r._liveClosed||[]).length)){ const ga=S.live.generated_at?new Date(S.live.generated_at):null; const hh=ga?String(ga.getHours()).padStart(2,'0')+':'+String(ga.getMinutes()).padStart(2,'0'):''; h+=`<div><small>${t('congLiveSrc')}${hh?' · '+t('congLiveAge')+' '+hh:''}</small></div>`; }
-  if(S.cong){ h+=`<div class="infoline">🕒 ${t('congExp')}${r._congDelay>0?': +'+r._congDelay+(lang==='ar'?' د':' min')+' ('+esc(r._congZones.join(lang==='ar'?'، ':', '))+')':''}</div><div><small>${t('congNotLive')}</small></div>`;
-    const minD=Math.min(...S.routes.map(x=>x.distance)); const best=S.routes[0];
-    if(r===best&&best.distance>minD+1000){ const dd=(best.distance-minD)/1000;
-      const fastestFree=Math.min(...S.routes.filter(x=>x.distance<=minD+500).map(x=>x._adj!=null?x._adj:x.duration));
-      const dm2=Math.round((fastestFree-adjDur)/60);
-      if(dm2>=3) h+=`<div><small>⚖ ${lang==='ar'?`أطول بـ ${dd.toFixed(1)} كم بس أسرع بحوالي ${dm2} دقيقة مع الزحمة المتوقعة`:`${dd.toFixed(1)} km longer but about ${dm2} min faster with expected congestion`}</small></div>`; } }
   if(!inEgypt(S.from||r.geometry.coordinates[0])) h+=`<div><small>🌍 ${t('driversOnly')}</small></div>`;
-  if(S.routes.length>1) h+=`<div class="rchips" style="margin-top:6px">`+S.routes.map((x,i)=>`<button class="btn" style="flex:none;padding:6px 10px;margin-inline-end:6px;${i===S.sel?'border-color:#0b6b5a;background:#e4f4ef':''}" data-r="${i}">${i===0?t('bestRoute')+' · ':t('alt')+' '+i+' · '}${fmtTime(x._adj!=null?x._adj:x.duration)}${x._toll?' · 💰':''}${x._agri?' · 🌾':''} · ⚑${(x._hits||[]).length}</button>`).join('')+`</div>`;
-  h+=`<div><small>${t('tollEst')}</small></div>`;
+  if(S.routes.length>1) h+=`<div class="rchips" style="margin-top:6px">`+S.routes.map((x,i)=>`<button class="btn" style="flex:none;padding:6px 10px;margin-inline-end:6px;${i===S.sel?'border-color:#0b6b5a;background:#e4f4ef':''}" data-r="${i}">${i===0?t('bestRoute')+' · ':t('alt')+' '+i+' · '}${fmtTime(x._adj!=null?x._adj:x.duration)}${(tollInfo(x)||{}).on?' · 💰':''}${x._agri?' · 🌾':''} · ⚑${(x._hits||[]).length}</button>`).join('')+`</div>`;
+  if(ti&&ti.on) h+=`<div><small>${t('tollNoFare')}</small></div>`;
   el.innerHTML=h; el.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>selectRoute(+b.dataset.r,false));
   const hl=$('hitsLine'); if(hl) hl.onclick=()=>openHits();
 }
@@ -535,7 +576,7 @@ function startNav(simulated){
   S.nav={simulated,along:0,stepIdx:0,fired:{},evFired:{},lastFix:null,speed:simulated?16.7:0,off:0,mult:1,progIdx:0};
   document.body.classList.add('nav'); if(window.__sheetReset) __sheetReset(); set3d(false); setTimeout(placeCats,0); if(window.__backSched) __backSched(); $('hud').hidden=false; $('stopBtn').hidden=false; $('rerBtn').hidden=false; $('goBtn').hidden=true; $('simBtn').hidden=true; $('backRouteBtn').hidden=true; $('simctl').hidden=!simulated;
   setBanner(); $('card').hidden=true; saveTrip();
-  map.easeTo({center:r.geometry.coordinates[0],zoom:16.5,pitch:55,duration:800});
+  camApply({center:r.geometry.coordinates[0],bearing:0,zoom:16.5,pitch:55},simulated);
   requestWake(); initBeep(); renderQR(); $('speedo').hidden=false; $('spdv').textContent='0'; $('spdl').textContent='—';
   if(simulated){ S.nav.pos=r.geometry.coordinates[0].slice(); S.nav.timer=setInterval(simTick,200); }
   else startGps();
@@ -589,37 +630,84 @@ function startGps(){
 function stopGps(){ clearTimeout(startGps._w); try{ if(geoNative&&geoWatch!=null) NG().clearWatch({id:geoWatch}); else if(geoWatch!=null) navigator.geolocation.clearWatch(geoWatch);}catch{} geoWatch=null; }
 let wakeLock=null; async function requestWake(){try{wakeLock=await navigator.wakeLock.request('screen');}catch{}} function releaseWake(){try{wakeLock&&wakeLock.release();}catch{} wakeLock=null;}
 
+// ---- voice guidance: 3-stage cadence (~200m / ~100m / at maneuver), varied playful tone, no immediate repeats ----
+function voiceKind(step){ const m=step.maneuver, ty=m.type, mod=m.modifier||'';
+  if(ty==='arrive') return 'arrive';
+  if(ty==='roundabout'||ty==='rotunda') return 'roundabout';
+  if(ty==='off ramp'||ty==='exit') return 'exit';
+  if(ty==='on ramp') return 'onramp';
+  if(ty==='merge') return 'merge';
+  if(ty==='fork') return /left/.test(mod)?'fork_left':'fork_right';
+  if(/uturn/.test(mod)) return 'uturn';
+  if(/sharp/.test(mod)) return /left/.test(mod)?'sharp_left':'sharp_right';
+  if(/slight/.test(mod)) return /left/.test(mod)?'slight_left':'slight_right';
+  if(ty==='turn'||ty==='end of road'||ty==='continue'||ty==='new name'){ if(/left/.test(mod)) return 'left'; if(/right/.test(mod)) return 'right'; return 'straight'; }
+  return 'straight'; }
+function vpick(arr,key){ // random with no immediate repeat
+  if(!arr||!arr.length) return '';
+  if(arr.length===1) return arr[0];
+  const last=vpick._l&&vpick._l[key]; let x=Math.floor(Math.random()*arr.length); if(x===last) x=(x+1)%arr.length;
+  vpick._l=vpick._l||{}; vpick._l[key]=x; return arr[x]; }
+function voiceLine(stage,step,toMan,name){
+  const V=VOICE[lang]||VOICE.en, kind=voiceKind(step), act=V.act[kind]||V.act.straight;
+  if(kind==='arrive'&&stage==='C') return vpick(V.Carrive,'Ca');
+  const w=name?(lang==='ar'?` على ${name}`:` onto ${name}`):'';
+  const d=fmtDist(Math.max(0,toMan));
+  const tpl=stage==='A'?vpick(V.A,'A'):stage==='B'?vpick(V.B,'B'):vpick(V.C,'C');
+  let line=tpl.replace('{d}',d).replace('{a}',act.a).replace('{s}',act.s).replace('{i}',act.i).replace('{w}',w);
+  if(kind==='roundabout'&&step.maneuver.exit&&lang==='ar'){ const ords=['','الأول','التاني','التالت','الرابع','الخامس']; const o=ords[step.maneuver.exit]||('رقم '+step.maneuver.exit); if(stage!=='B') line+=` وخد المخرج ${o}`; }
+  if(kind==='roundabout'&&step.maneuver.exit&&lang!=='ar'&&stage!=='B') line+=`, take exit ${step.maneuver.exit}`;
+  return line; }
+// camera apply that cannot silently drop: sim uses jumpTo (deterministic); GPS uses easeTo with a watchdog
+// that forces the target if the animation did not materialize (observed: some devices never apply pitch/zoom).
+function camApply(o,sim){
+  try{
+    camApply._t=o;
+    if(sim||(camApply._broken)){ map.jumpTo({center:o.center,bearing:o.bearing,zoom:o.zoom,pitch:o.pitch}); return; }
+    map.easeTo({center:o.center,bearing:o.bearing,zoom:o.zoom,pitch:o.pitch,duration:450,easing:x=>x});
+    // self-healing watchdog: an interval (not a per-call timeout that constant fixes would keep resetting).
+    // If the map stays off the latest target (animation dropped/converging too slowly), jumpTo the target;
+    // after 3 consecutive corrections the device can't animate -> jumpTo permanently.
+    if(!camApply._w) camApply._w=setInterval(()=>{ try{
+      const T=camApply._t; if(!T) return;
+      if(Math.abs(map.getPitch()-T.pitch)>4||Math.abs(map.getZoom()-T.zoom)>0.25){ if(++camApply._bad>=3) camApply._broken=true; map.jumpTo({center:T.center,bearing:T.bearing,zoom:T.zoom,pitch:T.pitch}); }
+      else camApply._bad=0;
+    }catch{} },1600);
+  }catch{}
+}
 function onFix(pos,speed,sim){
   const n=S.nav,r=S.route; if(!n) return;
   const prevFix=n.lastFix; n.lastFix=pos; if(speed!=null) n.speed=Math.max(speed,2);
   if(!n._sv||Date.now()-n._sv>15000){ n._sv=Date.now(); saveTrip(); }
   const mb=prevFix?bearing(prevFix,pos):(n.mb||0); n.mb=mb; if(!sim){ S.me=pos; S.meLive=true; } setMe(pos,mb);
   const s=snap(r,pos,Math.max(0,(n.progIdx||0)-3)); n.progIdx=s.i||0;
-  if(!sim){ if(s.d>120){ if(++n.off>=3){ n.off=0; toast(t('offRoute')); S.from=pos; reroute(pos); return; } } else n.off=0; n.along=s.along; }
+  if(!sim){ if(s.d>120){ if(++n.off>=3){ n.off=0; toast(t('offRoute')); speak(vpick((VOICE[lang]||VOICE.en).offroute,'offr')); S.from=pos; reroute(pos); return; } } else n.off=0; n.along=s.along; }
   const along=sim?n.along*r._scale:s.along*r._scale; // metres along OSRM distance
   navExtras(n,r,pos,sim?n.along:s.along,speed,sim);
   // current step
   let idx=0; for(let i=0;i<r._steps.length;i++){ if(r._steps[i]._at<=along+1) idx=i; } const next=Math.min(idx+1,r._steps.length-1);
   n.stepIdx=idx; const nstep=r._steps[next], toMan=Math.max(0,(nstep._at||r.distance)-along);
-  // decision-point auto-zoom: entrance/ramp/exit/fork ahead -> zoom in close, restore after
-  const dpTy=/^(fork|merge|on ramp|off ramp)$/.test(nstep.maneuver.type);
-  const zTrig=Math.max(300,(n.speed||13)*14); // ~14s ahead, min 300m
-  // hysteresis: enter the zoomed state inside zTrig, leave only past 1.4x zTrig (no flip-flop at the boundary)
-  const enter=dpTy&&toMan<=zTrig, stay=n._zIn&&dpTy&&toMan<=zTrig*1.4;
-  const camZ=(enter||stay)?18:16.5; n._zIn=camZ===18; n.camZ=camZ;
+  // decision-point auto-zoom: ANY maneuver ahead (turn, ramp, fork, roundabout, exit) -> staged zoom-in, restore after.
+  // Triggered by time-to-maneuver at effective speed (sim multiplier included), so it works at x4/x10 sim and on highways.
+  const dpTy=!/^(depart|arrive|continue|new name|notification)$/.test(nstep.maneuver.type);
+  const vEff=Math.max(2,(n.speed||13)*(sim?(n.mult||1):1));
+  const tMan=toMan/vEff;
+  let camZ=16.5;
+  if(dpTy&&(tMan<=16||toMan<=300)) camZ=ZOOM1;
+  if(dpTy&&(tMan<=6.5||toMan<=120)) camZ=ZOOM2;
+  // hysteresis: keep the current zoom stage until clearly outside its window (no flip-flop at the boundary)
+  if(n._zLvl&&dpTy){ if(n._zLvl===ZOOM2&&(tMan<=10||toMan<=180)) camZ=Math.max(camZ,ZOOM2); else if(n._zLvl===ZOOM1&&(tMan<=24||toMan<=440)) camZ=Math.max(camZ,ZOOM1); }
+  n._zLvl=camZ>16.5?camZ:null; n.camZ=camZ;
   const brg=prevFix?bearing(prevFix,pos):bearing(...[pos,pointAt(r,Math.min(r._len,n.along+30))]);
-  // short duration: a long one gets restarted by every GPS fix and the zoom only ever chases its target
-  if(sim||prevFix) map.easeTo({center:pos,bearing:brg,zoom:camZ,pitch:55,duration:sim?220:450,easing:x=>x});
-  const v=n.speed, far=Math.max(900,v*50), near=Math.max(300,v*20), now=Math.max(60,v*5);
+  if(sim||prevFix) camApply({center:pos,bearing:brg,zoom:camZ,pitch:55},sim);
   const ins=instruction(nstep,r._steps[next-1]);
   $('hudIcon').textContent=ins.icon; $('hudDist').textContent=fmtDist(toMan); $('hudInstr').textContent=ins.main; $('hudLane').textContent=ins.lane;
   const fire=(tag,txt)=>{const k=next+':'+tag; if(!n.fired[k]){n.fired[k]=1; speak(txt);}};
-  const spoken=`${ins.main}${ins.lane?'. '+ins.lane.split(' · ')[0]:''}`;
-  const segLen=nstep._at-r._steps[idx]._at;
-  const vsay=()=>lang==='ar'&&/ramp/.test(nstep.maneuver.type)?`${spoken} بعد ${fmtDist(toMan)}`:`${lang==='ar'?'بعد':'In'} ${fmtDist(toMan)}، ${spoken}`;
-  if(toMan<=far&&segLen>far*1.1) fire('far',vsay());
-  if(toMan<=near&&segLen>near*1.1) fire('near',vsay());
-  if(toMan<=now) fire('now',spoken);
+  // 3-stage voice cadence: ~200m announce, ~100m get-ready, at-maneuver command (speed-scaled, works at sim x4/x10)
+  const dA=Math.max(210,vEff*12), dB=Math.max(110,vEff*6), dC=Math.max(30,vEff*1.4);
+  if(toMan<=dA) fire('A',voiceLine('A',nstep,toMan,nstep.name));
+  if(toMan<=dB) fire('B',voiceLine('B',nstep,toMan,nstep.name));
+  if(toMan<=dC) fire('C',voiceLine('C',nstep,toMan,nstep.name));
   // closure alerts ahead on the route (warning only, no rerouting)
   if(r._hits){ for(const h of r._hits){ const dd=h.along-along; if(dd<-30||dd>2000) continue; const tag=dd>1200?'a':dd>500?'b':'c'; const k=h.e.id+tag; if(n.evFired[k]) continue; n.evFired[k]=1;
       const title=h.e.source==='official'?(lang==='ar'?h.e.title_ar||h.e.title_en:h.e.title_en||h.e.title_ar):t('kind_'+h.e.kind);
@@ -628,7 +716,7 @@ function onFix(pos,speed,sim){
       speak(`${t('closureAhead')} ${t('ahead')} ${fmtDist(Math.max(dd,0))}. ${label}. ${t('noReroute')}.`); clearTimeout(n.alT); n.alT=setTimeout(()=>{if(S.nav)setBanner();},9000); } }
   if(along>=r.distance-25&&!n.done){ n.done=1; speak(t('arrive')); $('hudInstr').textContent=t('arrive'); $('hudIcon').textContent='🏁'; if(!sim) setTimeout(stopNav,4000); }
 }
-async function reroute(from){ try{ const rs=(await fetchRoutes(from,S.to)).map(prepRoute).map(r=>applyCongestion(r)); rankRoutes(rs); rs.forEach(r=>r._hits=routeEvents(r)); S.routes=rs; const n=S.nav; S.route=rs[0]; n.fired={};n.evFired={};n.progIdx=0;n.along=0; map.getSource('route').setData(routeColored(rs[0])); }catch{ toast(t('noroute')); } }
+async function reroute(from){ try{ const rs=(await fetchRoutes(from,S.to)).map(prepRoute).map(r=>applyCongestion(r)); rankRoutes(rs); rs.forEach(r=>r._hits=routeEvents(r)); S.routes=rs; const n=S.nav; S.route=rs[0]; n.fired={};n.evFired={};n.progIdx=0;n.along=0; map.getSource('route').setData(routeColored(rs[0])); if(n) speak(vpick((VOICE[lang]||VOICE.en).rerouteok,'rok')); }catch{ toast(t('noroute')); } }
 
 // ---------- mid-trip reroute ----------
 function bearingDeg(a,b){ const la1=rad(a[1]),la2=rad(b[1]),dl=rad(b[0]-a[0]); const y=Math.sin(dl)*Math.cos(la2), x=Math.cos(la1)*Math.sin(la2)-Math.sin(la1)*Math.cos(la2)*Math.cos(dl); return (Math.atan2(y,x)*180/Math.PI+360)%360; }
@@ -682,7 +770,7 @@ function showCard(e){
   if(official) h+=`${t('until')} ${new Date(e.ends).toLocaleString(lang==='ar'?'ar-EG':'en-GB')}${e.source_date&&e.source_date!=='demo'?' · '+e.source_date:''}`;
   else h+=`${ageText(e.created)} · ${e.confirms||0} ${t('confirms')}${e.note?`<br>${esc(e.note)}`:''}`;
   h+=`</div><div class="row">`;
-  if(official) h+=`<button data-a="src">${t('open')}</button>`; else h+=`<button data-a="ok">${t('confirm')}</button><button data-a="gone">${t('gone')}</button><button data-a="flag">${t('flag')}</button><button data-a="block">${t('block')}</button>`;
+  if(official) h+=`<button data-a="src">${t('open')}</button>`; else h+=`<button data-a="ok">${t('confirm')}</button><button data-a="gone">${t('gone')}</button><button data-a="flag">${t('flag')}</button><button data-a="block">${t('block')}</button>${e.by==='me'?`<button data-a="del" class="danger">${t('deleteMyReport')}</button>`:''}`;
   h+=`</div>`; c.innerHTML=h; c.hidden=false;
   c.querySelectorAll('button').forEach(b=>b.onclick=()=>cardAction(e,b.dataset.a));
 }
@@ -691,6 +779,7 @@ async function cardAction(e,a){
   try{
     if(a==='src'){ if(/^https:\/\//.test(e.source_url||'')) window.open(e.source_url,'_blank','noopener,noreferrer'); return; }
     if(a==='block'){ if(e.by){S.blocked.push(e.by);LS.set('blocked',S.blocked);} $('card').hidden=true; await loadEvents(); toast(t('rated')); return; }
+    if(a==='del'){ if(DEMO){ LS.set('demoReports',LS.get('demoReports',[]).filter(r=>r.id!==e.id)); } else { try{ await api('/api/reports/'+encodeURIComponent(e.id),{method:'DELETE'}); }catch{} } $('card').hidden=true; toast(t('deleted')); loadEvents(); return; }
     if(DEMO){ const rs=LS.get('demoReports',[]); const x=rs.find(r=>r.id===e.id); if(x){ if(a==='ok'){x.confirms=(x.confirms||0)+1;x.expires=Math.max(x.expires,Date.now()+2*3600e3);} if(a==='gone'||a==='flag'){ rs.splice(rs.indexOf(x),1);} LS.set('demoReports',rs);} }
     else if(a==='flag') await api('/api/reports/flag',{method:'POST',body:JSON.stringify({id:e.id,device,reason:'user_flag'})});
     else await api('/api/reports/vote',{method:'POST',body:JSON.stringify({id:e.id,device,vote:a==='ok'?'confirm':'gone'})});
@@ -708,14 +797,19 @@ function openReport(){
     if(!sel.size){ toast(t('reportPickOne'),2500); return; }
     const pos=(S.nav&&S.nav.lastFix)||S.me||[map.getCenter().lng,map.getCenter().lat]; const note=$('rnote').value.slice(0,140); m.hidden=true; await sendReport([...sel],pos,note); };
 }
+function undoReports(ids){ // remove exactly the reports a mistaken send just created (demo: local; live: best-effort DELETE)
+  ids=ids.filter(Boolean); if(!ids.length) return;
+  if(DEMO){ LS.set('demoReports',LS.get('demoReports',[]).filter(r=>!ids.includes(r.id))); loadEvents(); toast(t('deleted')); }
+  else Promise.all(ids.map(id=>api('/api/reports/'+encodeURIComponent(id),{method:'DELETE'}).catch(()=>{}))).then(()=>{ loadEvents(); toast(t('deleted')); });
+}
 async function sendReport(kinds,pos,note){ // one report per selected condition, same place and note
-  const ks=[].concat(kinds);
+  const ks=[].concat(kinds); const made=[];
   try{
     for(const kind of ks){
-      if(DEMO){ const rs=LS.get('demoReports',[]); const now=Date.now(); rs.push({id:'local-'+now+'-'+kind,source:'user',kind,lon:pos[0],lat:pos[1],note,created:now,expires:now+4*3600e3,confirms:0,by:'me'}); LS.set('demoReports',rs); }
-      else await api('/api/reports',{method:'POST',body:JSON.stringify({kind,lat:pos[1],lon:pos[0],note,device})});
+      if(DEMO){ const rs=LS.get('demoReports',[]); const now=Date.now(); const id='local-'+now+'-'+kind; rs.push({id,source:'user',kind,lon:pos[0],lat:pos[1],note,created:now,expires:now+4*3600e3,confirms:0,by:'me'}); LS.set('demoReports',rs); made.push(id); }
+      else { const j=await api('/api/reports',{method:'POST',body:JSON.stringify({kind,lat:pos[1],lon:pos[0],note,device})}); if(j&&j.id) made.push(j.id); }
     }
-    toast(t('thanks')); loadEvents(); if(ks.includes('closure')&&S.nav) offerAltMidTrip();
+    toast(t('thanks'),8000,{label:t('undo'),fn:()=>undoReports(made)}); loadEvents(); if(ks.includes('closure')&&S.nav) offerAltMidTrip();
   }catch(e){ toast(e.status===429?t('ratelimited'):t('fail')); loadEvents(); }
 }
 function openOffline(){
@@ -799,8 +893,16 @@ function openSearch(which){
   $('qx').onclick=()=>{ openPicker(which,'list'); }; const q=$('q'); q.focus(); let tm,seq=0,items=[];
   const nm=f=>{const p=f.properties;return [p.name,p.street,p.city||p.county,p.state,p.country].filter(Boolean).join('، ');};
   const arNm=s=>s.replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/ؤ/g,'و').replace(/ئ/g,'ي');
-  const show=()=>{ rank(); $('qres').innerHTML=items.map((f,i)=>{ const p=f.properties||{}; const head=p.name||p.street||''; const rest=[p.name&&p.street?p.street:'',p.district||p.city||p.county,p.state].filter(Boolean).join('، '); return `<button class="btn" style="display:block;width:100%;text-align:start;margin:4px 0" data-i="${i}"><b>${esc(head)}</b>${rest?` <small style="opacity:.65">${esc(rest)}</small>`:''}</button>`; }).join('')||'—';
-    $('qres').querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const f=items[+b.dataset.i];const p=f.properties||{};const pt=f.geometry.coordinates; m.hidden=true; pickStaged={which,pt,label:f._short||f._n,zoom:12}; if(mapReady) map.easeTo({center:pt,zoom:12}); openPicker(which,'list');}); };
+  const show=()=>{ rank();
+    const miss=missingWords();
+    $('qres').innerHTML=(miss.length?`<div style="padding:6px 4px;color:#8a5a00;font-size:13px">⚠ ${t('notInMap')}: ${esc(miss.join('، '))}</div>`:'')
+      +items.map((f,i)=>{ const p=f.properties||{}; const head=p.name||p.street||''; const rest=[p.name&&p.street?p.street:'',...new Set([p.district,p.city||p.county,p.state].filter(Boolean))].filter(Boolean).join('، '); return `<button class="btn" style="display:block;width:100%;text-align:start;margin:4px 0" data-i="${i}"><b>${esc(head)}</b>${rest?` <small style="opacity:.65">${esc(rest)}</small>`:''}</button>`; }).join('')||'—';
+    $('qres').querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const f=items[+b.dataset.i];const p=f.properties||{};const pt=f.geometry.coordinates; m.hidden=true; pickStaged={which,pt,label:f._short||f._n,zoom:12}; if(mapReady) map.easeTo({center:pt,zoom:12}); openPicker(which,'list');
+      const twins=items.filter(g=>g!==f&&arNm((g.properties||{}).name||'')!==''&&arNm((g.properties||{}).name||'')===arNm(p.name||''));
+      if(twins.length){ const areas=[...new Set(twins.map(g=>(g.properties||{}).district||(g.properties||{}).city||(g.properties||{}).county||(g.properties||{}).state||'').filter(Boolean))].slice(0,3).join('، ');
+        if(areas) setTimeout(()=>toast(t('sameNameWarn')+': '+areas,7000,{label:t('changePick'),fn:()=>openSearch(which)}),400); } }); };
+  const missingWords=()=>{ const ws=q.value.trim().toLowerCase().split(/\s+/).map(arNm).filter(w=>w.length>2&&!['شارع','طريق','ميدان','كوبري','كوبرى','street','road'].includes(w));
+    return ws.filter(w=>!items.some(f=>{ const p=f.properties||{}; return arNm([p.name,p.street,p.district,p.city,p.county,p.state].filter(Boolean).join(' ').toLowerCase()).includes(w); })); };
   const CLS={motorway:5,trunk:5,primary:4,aerodrome:4,secondary:3,tertiary:2,airfield:2,residential:1,helipad:0};
   const rank=()=>{ const c=mapReady?map.getCenter():{lng:31.23,lat:30.05}; const q0=arNm(q.value.trim());
     const sc=f=>{ const p=f.properties||{}; const n=arNm(p.name||p.street||''); let s=0;
@@ -990,7 +1092,7 @@ function startPin(which){ $('modal').hidden=true; pinWhich=which; document.body.
   $('pinHint').textContent=t('pinHint'); $('pinOk').textContent=t('pinConfirm'); $('pinX').textContent=t('cancel'); $('pinName').textContent=''; pinLookup(); }
 function stopPin(){ pinWhich=null; document.body.classList.remove('pinning'); $('pinMode').hidden=true; }
 async function pinLookup(){ const my=++pinSeq; const c=map.getCenter(); $('pinCoords').textContent=c.lat.toFixed(5)+', '+c.lng.toFixed(5); $('pinName').textContent='…';
-  try{ const r=await fetchT(`${CFG.GEOCODER_URL}/reverse?lon=${c.lng}&lat=${c.lat}&lang=${lang==='ar'?'default':'en'}`,null,8000); const j=await r.json(); if(my!==pinSeq) return; const p=(j.features&&j.features[0]&&j.features[0].properties)||{}; const nm=[p.name,p.street,p.district||p.city||p.county].filter(Boolean).join('، '); $('pinName').textContent=nm||''; }catch{ if(my===pinSeq){ $('pinName').textContent=''; } } }
+  try{ const r=await fetchT(`${CFG.GEOCODER_URL}/reverse?lon=${c.lng}&lat=${c.lat}&lang=${lang==='ar'?'default':'en'}`,null,8000); const j=await r.json(); if(my!==pinSeq) return; const p=(j.features&&j.features[0]&&j.features[0].properties)||{}; const nm=[p.name,p.street,p.district||p.city||p.county,p.state].filter(Boolean).join('، '); $('pinName').textContent=nm||''; }catch{ if(my===pinSeq){ $('pinName').textContent=''; } } }
 function pinInit(){ map.on('move',()=>{ if(!pinWhich) return; const c=map.getCenter(); $('pinCoords').textContent=c.lat.toFixed(5)+', '+c.lng.toFixed(5); });
   map.on('moveend',()=>{ if(!pinWhich) return; clearTimeout(pinTm); pinTm=setTimeout(pinLookup,800); });
   $('pinOk').onclick=()=>{ const c=map.getCenter(); const w=pinWhich; const nm=($('pinName').textContent||'').replace('…','')||t('pinned'); stopPin();
@@ -1065,7 +1167,7 @@ $('modal').addEventListener('click',e=>{ if(e.target.id==='modal'&&LS.get('conse
   new ResizeObserver(()=>{ if(!dragging&&cur>4){ cur=off(); sh.style.transform=`translateY(${cur}px)`; placeFabs(); } }).observe(sh);
 })();
 document.querySelectorAll('.sndbtn').forEach(b=>b.onclick=sndToggle); sndUpdate(); applyLang(); renderCats(); renderQR(); $('speedo').onclick=()=>{ const v=!LS.get('spdWarn',true); LS.set('spdWarn',v); toast(v?t('spdOn'):t('spdOff'),2500); }; addEventListener('resize',placeCats); try{initMap();}catch(e){console.log("map init failed",e.message)} loadEvents(); setInterval(loadEvents,60000); consent();
-window.__S=S; window.__test={instruction,startNav,prepRoute,onFix,fetchRoutes,fetchValhalla,decodeShape,vhRoute,planRoute,avoidAhead,openReroute,sendReport,offerAltMidTrip,speak,arSpoken,webSpeak,sndToggle,ttsNative,renderSummary,showCard,loadCongestion,congDelay,applyCongestion,rankRoutes,loadLiveTraffic,liveDelay,routeColored,corridorAt,anchorCandidates,planRoute,fetchTomTomRoutes,ttRoute,slimRoute,useTrip};
+window.__S=S; window.__tollInfoT=tollInfo; window.__test={instruction,startNav,voiceLine,voiceKind,vpick,pointAt,camApply,prepRoute,onFix,fetchRoutes,fetchValhalla,decodeShape,vhRoute,planRoute,avoidAhead,openReroute,sendReport,offerAltMidTrip,speak,arSpoken,webSpeak,sndToggle,ttsNative,renderSummary,showCard,loadCongestion,congDelay,applyCongestion,rankRoutes,loadLiveTraffic,liveDelay,routeColored,corridorAt,anchorCandidates,planRoute,fetchTomTomRoutes,ttRoute,slimRoute,useTrip};
 
 new ResizeObserver(placeFabs).observe($('sheet')); addEventListener('resize',()=>{placeFabs();placeCats();}); placeFabs();
 

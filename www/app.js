@@ -75,7 +75,7 @@ function initMap(){
     map.on('mouseenter','ev-dot',()=>map.getCanvas().style.cursor='pointer'); map.on('mouseleave','ev-dot',()=>map.getCanvas().style.cursor='');
     map.on('click',e=>{ if(S._evClick){S._evClick=false;return;} $('card').hidden=true; if(S.pick) onPick(e.lngLat); });
     map.on('moveend',()=>{clearTimeout(S._mv);S._mv=setTimeout(loadEvents,800);});
-    loadCongestion(); loadLiveTraffic();
+    loadCongestion(); loadLiveTraffic(); loadTolls();
     locate(true).then(p=>{if(p)map.jumpTo({center:p,zoom:11});else map.fitBounds([[24.9,22.0],[36.6,31.7]],{padding:20,duration:0});}).finally(()=>restoreTrip());
     drawEvents(); drawPoints(); poiInit(); poiDraw(); initMe(); camInit(); pinInit();
   });
@@ -201,8 +201,23 @@ function prepRoute(r){
   r._cum=cum; r._len=cum[cum.length-1]; r._scale=r.distance/(r._len||1);
   const steps=[]; r.legs.forEach(l=>l.steps.forEach(s=>steps.push(s)));
   let acc=0; steps.forEach(s=>{s._at=acc; acc+=s.distance;}); r._steps=steps;
-  r._toll=steps.some(st=>TOLL_RE.test(st.name||'')); r._agri=steps.some(st=>AGRI_RE.test(st.name||'')); return r;
+  r._agri=steps.some(st=>AGRI_RE.test(st.name||'')); return r;
 }
+// ---------- tolls: measured from OpenStreetMap toll=yes road geometry (tolls.json), NOT guessed from names ----------
+let TOLLS=null, TOLLGRID=null;
+async function loadTolls(){ try{ const j=await (await fetchT('tolls.json',null,8000)).json(); TOLLS=j; TOLLGRID=new Map();
+  j.ways.forEach((w,wi)=>{ const g=w[1]; for(let i=0;i<g.length-1;i++){ const x0=Math.min(g[i][0],g[i+1][0]),x1=Math.max(g[i][0],g[i+1][0]),y0=Math.min(g[i][1],g[i+1][1]),y1=Math.max(g[i][1],g[i+1][1]);
+    for(let cx=Math.floor(x0/0.01);cx<=Math.floor(x1/0.01);cx++) for(let cy=Math.floor(y0/0.01);cy<=Math.floor(y1/0.01);cy++){ const k=cx+','+cy; let a=TOLLGRID.get(k); if(!a){a=[];TOLLGRID.set(k,a);} a.push([wi,i]); } } });
+  if(S.routes&&S.routes.length) renderSummary(); }catch{ TOLLS=null; } }
+function tollInfo(r){ if(!TOLLS||!r||!r.geometry) return null; if(r._tollInfo) return r._tollInfo;
+  const g=r.geometry.coordinates, cum=r._cum; let onM=0; const names=new Map();
+  for(let d=0; d<=r._len; d+=40){ let i=0;
+    while(i<g.length-2&&cum[i+1]<d) i++; const f=cum[i+1]>cum[i]?(d-cum[i])/(cum[i+1]-cum[i]):0; const pt=[g[i][0]+(g[i+1][0]-g[i][0])*f,g[i][1]+(g[i+1][1]-g[i][1])*f];
+    const cx=Math.floor(pt[0]/0.01), cy=Math.floor(pt[1]/0.01); let hit=null;
+    for(let dx=-1;dx<=1&&hit==null;dx++) for(let dy=-1;dy<=1&&hit==null;dy++){ const a=TOLLGRID.get((cx+dx)+','+(cy+dy)); if(!a) continue; for(const [wi,si] of a){ const w=TOLLS.ways[wi][1]; if(projSeg(pt,w[si],w[si+1]).d<=25){ hit=wi; break; } } }
+    if(hit!=null){ onM+=40; const nm=TOLLS.ways[hit][0]; if(nm) names.set(nm,(names.get(nm)||0)+40); } }
+  r._tollInfo={on:onM>=400, meters:onM, names:[...names.entries()].sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0])}; return r._tollInfo; }
+const ZOOM1=17.7, ZOOM2=18.7; // staged decision-point zoom (was 17.2 / 18)
 const TOLL_RE=/صحراوي|الدائري الإقليمي|الدائري الاقليمي|القاهرة,\s*السويس|القاهرة - السويس|السخنة|الزعفرانة|العلمين/;
 const AGRI_RE=/زراع/;
 function snap(r,p,from=0){ // returns {along (m, route-geometry), d}
@@ -303,7 +318,7 @@ function congDelay(r,now,skip){ // expected extra minutes from curated chokepoin
     if(add>0){ delay+=add; names.push(lang==='ar'?zn.name_ar:zn.name_en); } }
   return {delay:Math.min(delay,60),zones:names};
 }
-function applyCongestion(r,now){ if(r._ttLive){ r._liveDelay=0;r._liveZones=[];r._liveClosed=[];r._congDelay=0;r._congZones=[];r._adj=r.duration; return r; } const lv=liveDelay(r); const c=congDelay(r,now,lv.covered); r._liveDelay=lv.delay; r._liveZones=lv.zones; r._liveClosed=lv.closed; r._congDelay=c.delay; r._congZones=c.zones; r._adj=r.duration+(c.delay+lv.delay)*60; return r; }
+function applyCongestion(r,now){ if(r._ttLive){ r._liveDelay=0;r._liveZones=[];r._liveClosed=[];r._congDelay=0;r._congZones=[];r._adj=r.duration; return r; } const lv=liveDelay(r); r._liveDelay=lv.delay; r._liveZones=lv.zones; r._liveClosed=lv.closed; r._congDelay=0; r._congZones=[]; r._adj=r.duration+lv.delay*60; /* hand-curated expected-congestion table no longer affects ETA (v1.1.47) */ return r; }
 function rankRoutes(rs){ return rs.sort((a,b)=>((a._adj!=null?a._adj:a.duration))-((b._adj!=null?b._adj:b.duration))); }
 
 // ---------- corridor anchor candidates: make sure the known Cairo axes are always in the running ----------
@@ -464,10 +479,9 @@ function renderSummary(){ setTimeout(placeFabs,30); if(window.__backSched) __bac
   const r=S.route, hits=r._hits||[];
   const adjDur=r._adj!=null?r._adj:r.duration;
   let h=`<b>${fmtTime(adjDur)}</b> · ${fmtDist(r.distance)}`;
-  if(r._congDelay>0) h+=` <small>· 🕒 +${r._congDelay} ${lang==='ar'?'د':'min'}</small>`;
   if(r._liveDelay>0) h+=` <small>· 🟢 +${r._liveDelay} ${lang==='ar'?'د':'min'}</small>`;
   if(S.routes.length>1) h+=` <small>(${S.routes.length} ${lang==='ar'?'مسارات':'routes'})</small>`;
-  h+=` <small>· ${r._toll?t('tollYes'):t('tollNo')}</small>`;
+  const ti=tollInfo(r); if(ti) h+=` <small>· ${ti.on?t('tollYes')+(ti.names.length?' ('+esc(ti.names.join(lang==='ar'?'، ':', '))+')':''):t('tollNo')}</small>`;
   if(r._agri) h+=` <small style="white-space:nowrap">· 🌾 ${t('agriNote')}</small>`;
   if(S.snap&&(S.snap.from>100||S.snap.to>100)){ const parts=[];
     if(S.snap.from>100) parts.push(`${t('snapNoteFrom')} ${fmtDist(S.snap.from)} ${t(S.snap.fromE?'snapNoteEntrance':'snapNoteRoad')}`);
@@ -477,21 +491,14 @@ function renderSummary(){ setTimeout(placeFabs,30); if(window.__backSched) __bac
   if(hv>0&&r.distance>Math.max(2.5*hv,hv+15000)) h+=`<div class="warnline">⚠ ${t('routeOdd')}</div>`;
   if(hits.length){ const off=hits.filter(x=>x.e.source==='official').length, us=hits.length-off;
     h+=`<div class="${off?'infoline':'warnline'}" id="hitsLine" style="cursor:pointer">⚑ ${hits.length} ${t('routeHits')}: ${off?off+' '+t('officialNotice'):''}${off&&us?' + ':''}${us?us+' '+t('userReport'):''}${hits.some(x=>x.e.demo)?' ('+t('demoSample')+')':''} <small>· ${t('hitsTap')}</small></div><div><small>${t('noReroute')}</small></div>`;
-  } else h+=`<div><small>${t('routeClear')}</small></div>`;
+  } else h+=`<div class="infoline">✔ ${t('routeClear')}</div>`;
   if(r._liveZones&&r._liveZones.length) h+=`<div class="infoline">🟢 ${t('congLive')}: +${r._liveDelay} ${lang==='ar'?'د':'min'} (${esc(r._liveZones.join(lang==='ar'?'، ':', '))}</div>`;
   if(r._liveClosed&&r._liveClosed.length) h+=`<div class="warnline">⛔ ${t('congClosedNow')}: ${esc(r._liveClosed.join(lang==='ar'?'، ':', '))}</div>`;
   if(r._ttLive) h+=`<div class="infoline">⏱ ${t('ttLiveEta')}</div>`;
-  if(S.live&&anyColored(r)) h+=`<div><small>🟢 ${t('congFree')} · 🟡 ${t('congMed')} · 🔴 ${t('congHeavy')} — ${t('congLegend')}</small></div>`;
   if(S.live&&((r._liveZones||[]).length||(r._liveClosed||[]).length)){ const ga=S.live.generated_at?new Date(S.live.generated_at):null; const hh=ga?String(ga.getHours()).padStart(2,'0')+':'+String(ga.getMinutes()).padStart(2,'0'):''; h+=`<div><small>${t('congLiveSrc')}${hh?' · '+t('congLiveAge')+' '+hh:''}</small></div>`; }
-  if(S.cong){ h+=`<div class="infoline">🕒 ${t('congExp')}${r._congDelay>0?': +'+r._congDelay+(lang==='ar'?' د':' min')+' ('+esc(r._congZones.join(lang==='ar'?'، ':', '))+')':''}</div><div><small>${t('congNotLive')}</small></div>`;
-    const minD=Math.min(...S.routes.map(x=>x.distance)); const best=S.routes[0];
-    if(r===best&&best.distance>minD+1000){ const dd=(best.distance-minD)/1000;
-      const fastestFree=Math.min(...S.routes.filter(x=>x.distance<=minD+500).map(x=>x._adj!=null?x._adj:x.duration));
-      const dm2=Math.round((fastestFree-adjDur)/60);
-      if(dm2>=3) h+=`<div><small>⚖ ${lang==='ar'?`أطول بـ ${dd.toFixed(1)} كم بس أسرع بحوالي ${dm2} دقيقة مع الزحمة المتوقعة`:`${dd.toFixed(1)} km longer but about ${dm2} min faster with expected congestion`}</small></div>`; } }
   if(!inEgypt(S.from||r.geometry.coordinates[0])) h+=`<div><small>🌍 ${t('driversOnly')}</small></div>`;
-  if(S.routes.length>1) h+=`<div class="rchips" style="margin-top:6px">`+S.routes.map((x,i)=>`<button class="btn" style="flex:none;padding:6px 10px;margin-inline-end:6px;${i===S.sel?'border-color:#0b6b5a;background:#e4f4ef':''}" data-r="${i}">${i===0?t('bestRoute')+' · ':t('alt')+' '+i+' · '}${fmtTime(x._adj!=null?x._adj:x.duration)}${x._toll?' · 💰':''}${x._agri?' · 🌾':''} · ⚑${(x._hits||[]).length}</button>`).join('')+`</div>`;
-  h+=`<div><small>${t('tollEst')}</small></div>`;
+  if(S.routes.length>1) h+=`<div class="rchips" style="margin-top:6px">`+S.routes.map((x,i)=>`<button class="btn" style="flex:none;padding:6px 10px;margin-inline-end:6px;${i===S.sel?'border-color:#0b6b5a;background:#e4f4ef':''}" data-r="${i}">${i===0?t('bestRoute')+' · ':t('alt')+' '+i+' · '}${fmtTime(x._adj!=null?x._adj:x.duration)}${(tollInfo(x)||{}).on?' · 💰':''}${x._agri?' · 🌾':''} · ⚑${(x._hits||[]).length}</button>`).join('')+`</div>`;
+  if(ti&&ti.on) h+=`<div><small>${t('tollNoFare')}</small></div>`;
   el.innerHTML=h; el.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>selectRoute(+b.dataset.r,false));
   const hl=$('hitsLine'); if(hl) hl.onclick=()=>openHits();
 }
@@ -686,10 +693,10 @@ function onFix(pos,speed,sim){
   const vEff=Math.max(2,(n.speed||13)*(sim?(n.mult||1):1));
   const tMan=toMan/vEff;
   let camZ=16.5;
-  if(dpTy&&(tMan<=12||toMan<=220)) camZ=17.2;
-  if(dpTy&&(tMan<=5||toMan<=90)) camZ=18;
+  if(dpTy&&(tMan<=16||toMan<=300)) camZ=ZOOM1;
+  if(dpTy&&(tMan<=6.5||toMan<=120)) camZ=ZOOM2;
   // hysteresis: keep the current zoom stage until clearly outside its window (no flip-flop at the boundary)
-  if(n._zLvl&&dpTy){ if(n._zLvl===18&&(tMan<=8.5||toMan<=150)) camZ=Math.max(camZ,18); else if(n._zLvl===17.2&&(tMan<=20||toMan<=370)) camZ=Math.max(camZ,17.2); }
+  if(n._zLvl&&dpTy){ if(n._zLvl===ZOOM2&&(tMan<=10||toMan<=180)) camZ=Math.max(camZ,ZOOM2); else if(n._zLvl===ZOOM1&&(tMan<=24||toMan<=440)) camZ=Math.max(camZ,ZOOM1); }
   n._zLvl=camZ>16.5?camZ:null; n.camZ=camZ;
   const brg=prevFix?bearing(prevFix,pos):bearing(...[pos,pointAt(r,Math.min(r._len,n.along+30))]);
   if(sim||prevFix) camApply({center:pos,bearing:brg,zoom:camZ,pitch:55},sim);
@@ -1160,7 +1167,7 @@ $('modal').addEventListener('click',e=>{ if(e.target.id==='modal'&&LS.get('conse
   new ResizeObserver(()=>{ if(!dragging&&cur>4){ cur=off(); sh.style.transform=`translateY(${cur}px)`; placeFabs(); } }).observe(sh);
 })();
 document.querySelectorAll('.sndbtn').forEach(b=>b.onclick=sndToggle); sndUpdate(); applyLang(); renderCats(); renderQR(); $('speedo').onclick=()=>{ const v=!LS.get('spdWarn',true); LS.set('spdWarn',v); toast(v?t('spdOn'):t('spdOff'),2500); }; addEventListener('resize',placeCats); try{initMap();}catch(e){console.log("map init failed",e.message)} loadEvents(); setInterval(loadEvents,60000); consent();
-window.__S=S; window.__test={instruction,startNav,voiceLine,voiceKind,vpick,pointAt,camApply,prepRoute,onFix,fetchRoutes,fetchValhalla,decodeShape,vhRoute,planRoute,avoidAhead,openReroute,sendReport,offerAltMidTrip,speak,arSpoken,webSpeak,sndToggle,ttsNative,renderSummary,showCard,loadCongestion,congDelay,applyCongestion,rankRoutes,loadLiveTraffic,liveDelay,routeColored,corridorAt,anchorCandidates,planRoute,fetchTomTomRoutes,ttRoute,slimRoute,useTrip};
+window.__S=S; window.__tollInfoT=tollInfo; window.__test={instruction,startNav,voiceLine,voiceKind,vpick,pointAt,camApply,prepRoute,onFix,fetchRoutes,fetchValhalla,decodeShape,vhRoute,planRoute,avoidAhead,openReroute,sendReport,offerAltMidTrip,speak,arSpoken,webSpeak,sndToggle,ttsNative,renderSummary,showCard,loadCongestion,congDelay,applyCongestion,rankRoutes,loadLiveTraffic,liveDelay,routeColored,corridorAt,anchorCandidates,planRoute,fetchTomTomRoutes,ttRoute,slimRoute,useTrip};
 
 new ResizeObserver(placeFabs).observe($('sheet')); addEventListener('resize',()=>{placeFabs();placeCats();}); placeFabs();
 
