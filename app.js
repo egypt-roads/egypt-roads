@@ -201,7 +201,22 @@ function prepRoute(r){
   r._cum=cum; r._len=cum[cum.length-1]; r._scale=r.distance/(r._len||1);
   const steps=[]; r.legs.forEach(l=>l.steps.forEach(s=>steps.push(s)));
   let acc=0; steps.forEach(s=>{s._at=acc; acc+=s.distance;}); r._steps=steps;
-  r._agri=steps.some(st=>AGRI_RE.test(st.name||'')); return r;
+  r._agri=steps.some(st=>AGRI_RE.test(st.name||'')); fixStepDirs(r,g,cum,steps); return r;
+}
+// v1.1.48: the provider's left/right label is checked against the drawn route itself. Measured: TomTom returned a fork step labelled KEEP_LEFT (angle -45) where the route geometry goes right (+24 deg), so the voice said left while the green line went right.
+// Rule: if the label's side contradicts the measured geometry turn by 12 deg or more, the geometry wins (side and size), for every engine.
+function fixStepDirs(r,g,cum,steps){
+  const NOFIX=/^(depart|arrive|roundabout|rotary|roundabout turn|exit roundabout|exit rotary|rotunda|notification)$/;
+  const ptAt=d=>{ d=Math.max(0,Math.min(r._len,d)); let i=0; while(i<g.length-2&&cum[i+1]<d) i++; const f=cum[i+1]>cum[i]?(d-cum[i])/(cum[i+1]-cum[i]):0; return [g[i][0]+(g[i+1][0]-g[i][0])*f,g[i][1]+(g[i+1][1]-g[i][1])*f]; };
+  let from=0, fixed=0;
+  steps.forEach(s=>{ const m=s.maneuver; if(!m||!m.location||NOFIX.test(m.type)) return;
+    const mod=m.modifier||''; const lab=/left/.test(mod)?-1:/right/.test(mod)?1:0; if(!lab) return;
+    let bi=from,bd=1e12; for(let i=from;i<g.length;i++){ const dd=hav(g[i],m.location); if(dd<bd){bd=dd;bi=i;} else if(dd>bd+400&&bd<200) break; }
+    if(bd>150) return; from=bi; const along=cum[bi]; if(along<30||along>r._len-30) return;
+    const b0=bearing(ptAt(along-40),ptAt(along)), b1=bearing(ptAt(along),ptAt(along+60));
+    const d=((b1-b0+540)%360)-180; s._geoTurn=Math.round(d);
+    if(Math.abs(d)>=12&&Math.sign(d)!==lab){ const A=Math.abs(d); const side=d>0?'right':'left'; const nm=A<30?'slight '+side:A<140?side:'sharp '+side; s._dirFix={was:mod,now:nm,deg:Math.round(d)}; m.modifier=nm; fixed++; } });
+  r._dirFixed=fixed;
 }
 // ---------- tolls: measured from OpenStreetMap toll=yes road geometry (tolls.json), NOT guessed from names ----------
 let TOLLS=null, TOLLGRID=null;
@@ -1167,7 +1182,7 @@ $('modal').addEventListener('click',e=>{ if(e.target.id==='modal'&&LS.get('conse
   new ResizeObserver(()=>{ if(!dragging&&cur>4){ cur=off(); sh.style.transform=`translateY(${cur}px)`; placeFabs(); } }).observe(sh);
 })();
 document.querySelectorAll('.sndbtn').forEach(b=>b.onclick=sndToggle); sndUpdate(); applyLang(); renderCats(); renderQR(); $('speedo').onclick=()=>{ const v=!LS.get('spdWarn',true); LS.set('spdWarn',v); toast(v?t('spdOn'):t('spdOff'),2500); }; addEventListener('resize',placeCats); try{initMap();}catch(e){console.log("map init failed",e.message)} loadEvents(); setInterval(loadEvents,60000); consent();
-window.__S=S; window.__tollInfoT=tollInfo; window.__test={instruction,startNav,voiceLine,voiceKind,vpick,pointAt,camApply,prepRoute,onFix,fetchRoutes,fetchValhalla,decodeShape,vhRoute,planRoute,avoidAhead,openReroute,sendReport,offerAltMidTrip,speak,arSpoken,webSpeak,sndToggle,ttsNative,renderSummary,showCard,loadCongestion,congDelay,applyCongestion,rankRoutes,loadLiveTraffic,liveDelay,routeColored,corridorAt,anchorCandidates,planRoute,fetchTomTomRoutes,ttRoute,slimRoute,useTrip};
+window.__S=S; window.__fixStepDirs=fixStepDirs; window.__ttRoute=ttRoute; window.__prepRoute=prepRoute; window.__tollInfoT=tollInfo; window.__test={instruction,startNav,voiceLine,voiceKind,vpick,pointAt,camApply,prepRoute,onFix,fetchRoutes,fetchValhalla,decodeShape,vhRoute,planRoute,avoidAhead,openReroute,sendReport,offerAltMidTrip,speak,arSpoken,webSpeak,sndToggle,ttsNative,renderSummary,showCard,loadCongestion,congDelay,applyCongestion,rankRoutes,loadLiveTraffic,liveDelay,routeColored,corridorAt,anchorCandidates,planRoute,fetchTomTomRoutes,ttRoute,slimRoute,useTrip};
 
 new ResizeObserver(placeFabs).observe($('sheet')); addEventListener('resize',()=>{placeFabs();placeCats();}); placeFabs();
 
