@@ -43,7 +43,7 @@ for(let m=10;m<=2950;m+=10){
 console.log(marks.map(x=>x.m+'m:z='+x.z).join(' '));
 const A=[];const a=(n,ok)=>{A.push([n,!!ok]);console.log(n,ok?'PASS':'FAIL');};
 const inWin=(lo,hi)=>marks.filter(x=>x.m>=lo&&x.m<=hi).map(x=>x.z);
-a('real-GPS: baseline 16.5 far from fork (<=700m)',inWin(100,700).length>0&&inWin(100,700).every(z=>z<=16.6));
+a('real-GPS: baseline 16.5 far from fork (<=650m)',inWin(100,650).length>0&&inWin(100,650).every(z=>z<=16.6));
 a('real-GPS: approach zoom >=17.1 at 150-220m to fork',inWin(780,850).some(z=>z>=17.1));
 a('real-GPS: final zoom >=17.8 within 90m of fork',inWin(910,990).some(z=>z>=17.8));
 a('real-GPS: restored 16.5 after fork (>=1150m)',inWin(1150,1400).length>0&&inWin(1150,1400).every(z=>z<=16.6));

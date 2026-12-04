@@ -44,7 +44,7 @@ a('sim: zoom >=17.8 inside ramp approach window',win.some(s=>s.z>=17.8));
 if(info.ti>0){
   const ts=(await driveTo(info.ti,3000)).slice(2); // long runway: baseline -> approach -> final; drop teleport-settle samples
   const isTurn=s=>/turn|end of road|roundabout|rotary/.test(s.ty);
-  const far=ts.filter(s=>isTurn(s)&&s.toMan>700), mid=ts.filter(s=>isTurn(s)&&s.toMan>350&&s.toMan<=700), fin=ts.filter(s=>isTurn(s)&&s.toMan<=200);
+  const far=ts.filter(s=>isTurn(s)&&s.toMan>1100), mid=ts.filter(s=>isTurn(s)&&s.toMan>350&&s.toMan<=700), fin=ts.filter(s=>isTurn(s)&&s.toMan<=200);
   console.log('turn far:',JSON.stringify(far.slice(0,4)),'mid:',JSON.stringify(mid.slice(0,4)),'final:',JSON.stringify(fin.slice(0,4)));
   if(far.length===0){ // this route's turn runway is blocked by nearer maneuvers: sample a dedicated baseline spot instead
     const bs=await p.evaluate(async()=>{const S=window.__S,map=window.__map,r=S.route,n=S.nav;
