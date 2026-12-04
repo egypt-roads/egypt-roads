@@ -134,3 +134,6 @@ body.pinning #modal{display:none!important}
 #hudMain{padding-inline-end:56px}
 /* v1.1.48: #top spans the full width and sat above the chips (z5 vs z4), swallowing every tap/scroll on them. Let empty parts of #top pass touches through and lift chips above it. */
 #top{pointer-events:none}#top>*{pointer-events:auto}#cats{z-index:6}
+/* v1.1.48: in Arabic the fab column is on the right, same spot as the zoom +/- buttons (zoom was covered). Put the map controls bottom-left in RTL. */
+html[dir=rtl] .maplibregl-ctrl-bottom-right{right:auto;left:0}
+html[dir=rtl] .maplibregl-ctrl-bottom-right .maplibregl-ctrl{float:left;clear:left;margin:0 0 10px 10px}
