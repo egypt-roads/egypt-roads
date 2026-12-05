@@ -576,7 +576,15 @@ function webSpeak(text,L){ try{ if(!('speechSynthesis' in window)) return; const
 const AR_TTS=(()=>{const P=[['كاميرا سرعة أمامك','كَامِيرَا سُرْعَة قُدَّامَك'],['خد بالك','خُد بَالَك'],['على طول','عَلى طُول'],['يلا بينا','يَلَّا بِينَا'],['بالسلامة','بِالسَّلَامَة'],['هيتغير','هَيْتِغَيَّر'],['النزلة','النِّزْلَة'],['الطلعة','الطُّلْعَة'],['الكوبري','الكُبْرِي'],['التفرعة','التَّفْرِعَة'],['المحطة','المَحَطَّة'],['المخرج','المَخْرَج'],['السرعة','السُّرْعَة'],['المسموحة','المَسْمُوحَة'],['الطريق','الطَّرِيق'],['الدوّار','الدُّوَّار'],['الحارة','الحَارَة'],['الشمال','الشِّمَال'],['اليمين','اليِمِين'],['بيانات','بَيَانَات'],['خليك','خَلِّيك'],['كمّل','كَمِّل'],['اطلع','اِطْلَع'],['انزل','اِنْزِل'],['ادخل','اِدْخُل'],['وخد','وَخُد'],['خش','خُشّ'],['يمين','يِمِين'],['شمال','شِمَال'],['ميّل','مَيِّل'],['شوية','شُوَيَّة'],['جامد','جَامِد'],['عند','عِنْد'],['قفلة','قَفْلَة'],['قدامك','قُدَّامِك'],['ناحية','نَاحِيَة'],['حارات','حَارَات'],['حارة','حَارَة'],['وصلت','وِصِلْت'],['عدّيت','عِدِّيت'],['اتجاه','اِتِّجَاه'],['مفيش','مَفِيش'],['مخرج','مَخْرَج'],['لوحده','لُوَحْدُه'],['الأول','الأَوَّل'],['الثاني','التَّانِي'],['الثالث','التَّالِت'],['الرابع','الرَّابِع'],['الخامس','الخَامِس'],['على','عَلَى'],['آخر','آخِر'],['مش','مِش'],['بس','بَس'],['في','فِي']];
   return P.map(([a,b])=>[new RegExp('(?<![\\u0621-\\u064A])'+a+'(?![\\u0621-\\u064A])','g'),b]);})();
 function arSpoken(text){ let s=String(text); for(const [re,rp] of AR_TTS) s=s.replace(re,rp); return s; }
-function speak(text){
+// v1.1.51: bundled Orus clips (Arabic only). Phone TTS stays the fallback for anything without a clip or if a clip fails to play.
+const CLIP_KIND={left:'turn_left',right:'turn_right',slight_left:'slight_left',slight_right:'slight_right',sharp_left:'sharp_left',sharp_right:'sharp_right',straight:'straight',uturn:'uturn',roundabout:'roundabout',onramp:'ramp_up',exit:'ramp_down',fork_left:'slight_left',fork_right:'slight_right'};
+let clipEl=null; window.__clipLog=[];
+function playClip(id,fallbackText){
+  if(!S.voice) return true; if(lang!=='ar') return false;
+  try{ ttsStop(); if(!clipEl) clipEl=new Audio(); clipEl.src='voice/'+id+'.mp3'; window.__clipLog.push(id);
+    const pr=clipEl.play(); if(pr&&pr.catch) pr.catch(e=>{ if(e&&e.name==='AbortError') return; /* replaced by a newer clip, not a failure */ window.__clipLog.push('FAIL:'+id); if(fallbackText) speak(fallbackText,true); });
+    return true; }catch(e){ return false; } }
+function speak(text,noClip){
   if(!S.voice) return;
   try{ if(lang==='ar'){ text=String(text).replace(/(\d) م(?![\u0600-\u06FF])/g,'$1 متر').replace(/(\d) كم(?![\u0600-\u06FF])/g,'$1 كيلومتر'); text=arSpoken(text); }
     const L=lang==='ar'?'ar-EG':'en-US';
@@ -596,7 +604,7 @@ function startNav(simulated){
   requestWake(); initBeep(); renderQR(); $('speedo').hidden=false; $('spdv').textContent='0'; $('spdl').textContent='—';
   if(simulated){ S.nav.pos=r.geometry.coordinates[0].slice(); S.nav.timer=setInterval(simTick,200); }
   else startGps();
-  speak(instruction(r._steps[0]).main);
+  { const g0=instruction(r._steps[0]).main; if(!playClip('go_start',g0)) speak(g0); }
 }
 function setBanner(){ $('hudAlert').hidden=false; $('hudAlert').className=''; $('hudAlert').textContent=S.nav.simulated?t('simBanner'):t('gpsBanner'); $('hudAlert').style.background=S.nav.simulated?'#7a6a2a':'#6b4a00'; }
 function set3d(on){ try{ const st=map.getStyle(); (st.layers||[]).forEach(l=>{ if(l.type==='fill-extrusion') map.setLayoutProperty(l.id,'visibility',on?'visible':'none'); }); }catch{} }
@@ -697,7 +705,7 @@ function onFix(pos,speed,sim){
   if(!n._sv||Date.now()-n._sv>15000){ n._sv=Date.now(); saveTrip(); }
   const mb=prevFix?bearing(prevFix,pos):(n.mb||0); n.mb=mb; if(!sim){ S.me=pos; S.meLive=true; } setMe(pos,mb);
   const s=snap(r,pos,Math.max(0,(n.progIdx||0)-3)); n.progIdx=s.i||0;
-  if(!sim){ if(s.d>120){ if(++n.off>=3){ n.off=0; toast(t('offRoute')); speak(vpick((VOICE[lang]||VOICE.en).offroute,'offr')); S.from=pos; reroute(pos); return; } } else n.off=0; n.along=s.along; }
+  if(!sim){ if(s.d>120){ if(++n.off>=3){ n.off=0; toast(t('offRoute')); { const ot=vpick((VOICE[lang]||VOICE.en).offroute,'offr'); if(!playClip('off_route',ot)) speak(ot,true); } S.from=pos; reroute(pos); return; } } else n.off=0; n.along=s.along; }
   const along=sim?n.along*r._scale:s.along*r._scale; // metres along OSRM distance
   navExtras(n,r,pos,sim?n.along:s.along,speed,sim);
   // current step
@@ -718,7 +726,8 @@ function onFix(pos,speed,sim){
   if(sim||prevFix) camApply({center:pos,bearing:brg,zoom:camZ,pitch:55},sim);
   const ins=instruction(nstep,r._steps[next-1]);
   $('hudIcon').textContent=ins.icon; $('hudDist').textContent=fmtDist(toMan); $('hudInstr').textContent=ins.main; $('hudLane').textContent=ins.lane;
-  const fire=(tag,txt)=>{const k=next+':'+tag; if(!n.fired[k]){n.fired[k]=1; speak(txt);}};
+  const cid=lang==='ar'?CLIP_KIND[voiceKind(nstep)]:null; if(lang==='ar'&&voiceKind(nstep)==='arrive') { /* final arrival clip is played by the arrival check */ }
+  const fire=(tag,txt)=>{const k=next+':'+tag; if(!n.fired[k]){n.fired[k]=1; if(cid){ if(tag==='B') return; if(playClip(cid,txt)) return; } speak(txt,true);}};
   // 3-stage voice cadence: ~200m announce, ~100m get-ready, at-maneuver command (speed-scaled, works at sim x4/x10)
   const dA=Math.max(210,vEff*12), dB=Math.max(110,vEff*6), dC=Math.max(30,vEff*1.4);
   if(toMan<=dA) fire('A',voiceLine('A',nstep,toMan,nstep.name));
@@ -730,7 +739,7 @@ function onFix(pos,speed,sim){
       const label=`${h.e.source==='official'?t('officialNotice'):t('userReport')}${h.e.demo?' ('+t('demoSample')+')':''}`;
       const al=$('hudAlert'); al.hidden=false; al.className=h.e.source==='official'?'official':''; al.style.background=''; al.textContent=`⚑ ${t('closureAhead')} ${fmtDist(Math.max(dd,0))} · ${label}: ${title}. ${t('noReroute')}.`;
       speak(`${t('closureAhead')} ${t('ahead')} ${fmtDist(Math.max(dd,0))}. ${label}. ${t('noReroute')}.`); clearTimeout(n.alT); n.alT=setTimeout(()=>{if(S.nav)setBanner();},9000); } }
-  if(along>=r.distance-25&&!n.done){ n.done=1; speak(t('arrive')); $('hudInstr').textContent=t('arrive'); $('hudIcon').textContent='🏁'; if(!sim) setTimeout(stopNav,4000); }
+  if(along>=r.distance-25&&!n.done){ n.done=1; if(!playClip('arrived',t('arrive'))) speak(t('arrive')); $('hudInstr').textContent=t('arrive'); $('hudIcon').textContent='🏁'; if(!sim) setTimeout(stopNav,4000); }
 }
 async function reroute(from){ try{ const rs=(await fetchRoutes(from,S.to)).map(prepRoute).map(r=>applyCongestion(r)); rankRoutes(rs); rs.forEach(r=>r._hits=routeEvents(r)); S.routes=rs; const n=S.nav; S.route=rs[0]; n.fired={};n.evFired={};n.progIdx=0;n.along=0; map.getSource('route').setData(routeColored(rs[0])); if(n) speak(vpick((VOICE[lang]||VOICE.en).rerouteok,'rok')); }catch{ toast(t('noroute')); } }
 
@@ -1023,7 +1032,7 @@ function navExtras(n,r,pos,curAlong,speed,sim){
   if(over&&Date.now()-(n.beepAt||0)>10000){ n.beepAt=Date.now(); beep(); speak(t('spdOver')); }
   // fixed speed cameras ahead on the route (Egypt only)
   if(inEgypt(pos)&&r._cams){ for(const c of r._cams){ if(c.a.d>40) continue; const dd=c.a.along-curAlong; if(dd<0||dd>600||n.camFired&&n.camFired[c.id]) continue; n.camFired=n.camFired||{}; n.camFired[c.id]=1;
-      const al=$('hudAlert'); al.hidden=false; al.className=''; al.style.background=''; al.textContent=`📷 ${t('camAhead')} ${fmtDist(Math.max(dd,0))}${c.v?' · '+c.v+' km/h':''} · ${t('camLabel')}`; speak(`${t('camAhead')} ${t('ahead')} ${fmtDist(Math.max(dd,0))}`); clearTimeout(n.alT); n.alT=setTimeout(()=>{if(S.nav)setBanner();},9000); } }
+      const al=$('hudAlert'); al.hidden=false; al.className=''; al.style.background=''; al.textContent=`📷 ${t('camAhead')} ${fmtDist(Math.max(dd,0))}${c.v?' · '+c.v+' km/h':''} · ${t('camLabel')}`; { const ct=`${t('camAhead')} ${t('ahead')} ${fmtDist(Math.max(dd,0))}`; if(!playClip('speed_cam',ct)) speak(ct); } clearTimeout(n.alT); n.alT=setTimeout(()=>{if(S.nav)setBanner();},9000); } }
   // add-a-stop reached
   if(S.via&&S.viaTo===JSON.stringify(S.to)&&hav(pos,S.via)<60){ S.via=null; speak(t('stopReached')); toast(t('stopReached')); drawPoints(); }
   placeCats();
