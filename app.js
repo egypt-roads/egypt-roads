@@ -582,6 +582,8 @@ const AR_TTS=(()=>{const P=[['كاميرا سرعة أمامك','كَامِير�
 function arSpoken(text){ let s=String(text); for(const [re,rp] of AR_TTS) s=s.replace(re,rp); return s; }
 // v1.1.51: bundled Orus clips (Arabic only). Phone TTS stays the fallback for anything without a clip or if a clip fails to play.
 const CLIPS=new Set('accident,alt_ask,alt_found,arrived,arriving,axis_road,breakdown,bump,cam_ahead_soon,cam_limit_100,cam_limit_120,cam_limit_60,cam_limit_80,closure,desert_road,dest_left,dest_right,down_left,down_right,exit_1,exit_2,exit_3,exit_4,exit_5,exit_generic,flood,fork_left,fork_right,go_start,gps_found,gps_lost,gps_none,gps_off,gps_waiting,keep_left,keep_right,lane_change,lane_left,lane_middle,lane_right,light_out,main_road,merge,nav_end,net_back,no_internet,off_route,official_notice,other_report,over_limit,police,pothole,ramp_bridge_down,ramp_bridge_up,ramp_down,ramp_left,ramp_right,ramp_up,rb_1,rb_2,rb_3,rb_4,rb_5,rb_6,rb_exit,ready_left,ready_right,ready_straight,ready_uturn,report_sent,report_undone,reroute_fail,reroute_ok,reroute_wait,ring_road,road_closed_now,road_works,roundabout,route_unchanged,service_road,sharp_left,sharp_right,side_left,side_right,sim_mode,slight_left,slight_right,slow_down,sound_off,sound_on,speed_cam,speed_off,speed_on,stop_added,stop_reached,straight,then_left,then_right,toll_road,traffic_ahead,traffic_heavy,tunnel,turn_left,turn_right,under_bridge,user_report,uturn'.split(','));
+try{ (window.ROAD_IDS||[]).forEach(i=>CLIPS.add('road_'+i)); CLIPS.add('lead_continue'); }catch(e){}
+const roadId=st=>{ try{ return st&&st.name&&window.roadMatch?window.roadMatch(st.name):null; }catch(e){ return null; } };
 const CLIP_KIND={left:'turn_left',right:'turn_right',slight_left:'slight_left',slight_right:'slight_right',sharp_left:'sharp_left',sharp_right:'sharp_right',straight:'straight',uturn:'uturn',roundabout:'roundabout',onramp:'ramp_up',exit:'ramp_down',fork_left:'fork_left',fork_right:'fork_right',merge:'merge'};
 const SIDE_RE=/دخلة|جانبي|خدمة|\bservice\b/i;
 const READY_KIND={left:'ready_left',right:'ready_right',slight_left:'ready_left',slight_right:'ready_right',sharp_left:'ready_left',sharp_right:'ready_right',straight:'ready_straight',uturn:'ready_uturn'};
@@ -596,12 +598,13 @@ function clipFor(step,stage){
   else if(kind==='exit'){ const ex=String(step.exits||'').trim(); id=/^[1-5]$/.test(ex)?'exit_'+ex:ex?'exit_generic':isBridgey(step)?'ramp_bridge_down':/right/.test(mod)?'down_right':/left/.test(mod)?'down_left':(m.type==='exit'?'exit_generic':'ramp_down'); }
   else if(/^(slight_|sharp_)?(left|right)$/.test(kind)&&SIDE_RE.test(step.name||'')&&!/sharp|uturn/.test(kind)) id='side_'+(/left/.test(kind)?'left':'right');
   else id=CLIP_KIND[kind]||null;
+  if(id==='straight'&&stage!=='B'&&CLIPS.has('lead_continue')&&(roadId(step)||(/[\u0600-\u06FF]/.test(step.name||'')&&!roadClass(step)&&!/^[\d\s\u0660-\u0669]+$/.test(step.name)))) id='lead_continue';
   return id&&CLIPS.has(id)?id:(CLIP_KIND[kind]&&CLIPS.has(CLIP_KIND[kind])?CLIP_KIND[kind]:null); }
 let clipEl=null; window.__clipLog=[];
 let clipQ=[],clipBusy=0; const infoAt={};
-function clipNext(){ clipBusy=0; let x; while((x=clipQ.shift())){ if(Date.now()-x.t<9000){ _playClip(x.id); return; } } }
+function clipNext(){ clipBusy=0; let x; while((x=clipQ.shift())){ if(Date.now()-x.t<9000){ if(x.tts){ clipQ=[]; speak(x.tts,true); return; } _playClip(x.id); return; } } }
 function _playClip(id,fb){
-  try{ ttsStop(); if(!clipEl) clipEl=new Audio(); clipEl.onended=clipNext; clipEl.src='voice/'+id+'.mp3'; clipBusy=Date.now(); window.__clipLog.push(id);
+  try{ ttsStop(); if(!clipEl) clipEl=new Audio(); clipEl.onended=clipNext; clipEl.src='voice/'+id+'.mp3'; clipBusy=Date.now(); window.__clipLog.push(id); (window.__clipT=window.__clipT||[]).push(id+'@'+(Date.now()%100000));
     const pr=clipEl.play(); if(pr&&pr.catch) pr.catch(e=>{ if(e&&e.name==='AbortError') return; window.__clipLog.push('FAIL:'+id); if(fb) speak(fb,true); clipNext(); });
     return true; }catch(e){ return false; } }
 function playClip(id,fallbackText,force){
@@ -611,6 +614,8 @@ function playClip(id,fallbackText,force){
 function playAfter(id){ if(!CLIPS.has(id)||!S.voice||lang!=='ar') return;
   if(clipBusy&&Date.now()-clipBusy<7000){ if(clipQ.length<2) clipQ.push({id,t:Date.now()}); setTimeout(()=>{ if(clipQ.length&&clipBusy&&Date.now()-clipBusy>=6900) clipNext(); },7100); }
   else _playClip(id); }
+function ttsAfter(text){ if(!S.voice||lang!=='ar') return; if(clipBusy&&Date.now()-clipBusy<7000){ if(clipQ.length<2) clipQ.push({tts:text,t:Date.now()}); setTimeout(()=>{ if(clipQ.length&&clipBusy&&Date.now()-clipBusy>=6900) clipNext(); },7100); } else speak(text,true); }
+function roadOk(n,rid,at){ n.roadSeen=n.roadSeen||{}; const l=n.roadSeen[rid]; if(l==null||Math.abs(at-l)>5000){ n.roadSeen[rid]=at; return true; } return false; }
 function info(id,gap){ const now=Date.now(); if(now-(infoAt[id]||0)<(gap||60000)) return; infoAt[id]=now; playAfter(id); }
 // road class from the road name (Arabic or the English names TomTom returns)
 const RC_LIST=[['tunnel',/نفق|tunnel/i],['under_bridge',/تحت (ال)?كوبري|under ?(the )?bridge/i],['ring_road',/الدائري|dorry|\bring ?r(oa)?d/i],['axis_road',/محور|\baxis\b|corridor|mehwar|mehwer/i],['desert_road',/صحراوي|desert/i],['service_road',/خدمة|جانبي|\bservice\b/i]];
@@ -618,7 +623,11 @@ function roadClass(st){ if(!st) return null; const nm=[st.name,st.ref].join(' ')
 const destSide=st=>{ const m=st.maneuver||{}; return m.destSide||(/^(left|right)$/.test(m.modifier||'')?m.modifier:''); };
 function afterClips(tag,next){ const r=S.route, st=r._steps[next], pv=r._steps[next-1], k=voiceKind(st);
   if(tag==='A'){ if(k==='arrive'){ const sd=destSide(st); if(sd) playAfter('dest_'+sd); return; }
-    const c=roadClass(st), pc=roadClass(pv); if(c&&c!==pc) playAfter(c); else if(!c&&pc==='service_road') playAfter('main_road'); }
+    const rid=roadId(st), pid=roadId(pv), n=S.nav||{};
+    if(rid){ if(rid!==pid&&roadOk(n,rid,st._at||0)) playAfter('road_'+rid); return; }
+    const c=roadClass(st), pc=roadClass(pv);
+    if(c&&c!==pc) playAfter(c); else if(!c&&pc==='service_road') playAfter('main_road');
+    else if(!c&&st.name&&st.name!==pv.name&&/[\u0600-\u06FF]/.test(st.name)&&!/^[\d\s\u0660-\u0669]+$/.test(st.name)) ttsAfter('على '+st.name); }
   else if(tag==='C'){ const s2=r._steps[next+1]; if(s2&&s2._at-st._at<200){ const k2=voiceKind(s2); if(/^(slight_|sharp_)?(left|right)$/.test(k2)) playAfter('then_'+(/left/.test(k2)?'left':'right')); } } }
 const TOLLBAD=/طيار|الكابتن|الإقلاع|الاقلاع|مطار|الشهيد|captain|airport|takeoff/i;
 function tollAt(pos){ if(!TOLLS||!TOLLGRID) return null; const cx=Math.floor(pos[0]/0.01), cy=Math.floor(pos[1]/0.01);
@@ -776,7 +785,7 @@ function onFix(pos,speed,sim){
   const ins=instruction(nstep,r._steps[next-1]);
   $('hudIcon').textContent=ins.icon; $('hudDist').textContent=fmtDist(toMan); $('hudInstr').textContent=ins.main; $('hudLane').textContent=ins.lane;
   const kindN=voiceKind(nstep), cidAC=clipFor(nstep,'A'), cidB=clipFor(nstep,'B'), lnB=(laneInfo(r._steps[next-1])||{}).side;
-  const fire=(tag,txt)=>{const k=next+':'+tag; if(!n.fired[k]){n.fired[k]=1;
+  const fire=(tag,txt)=>{const k=next+':'+tag; if(!n.fired[k]){n.fired[k]=1; if(tag==='B'&&n.lastA&&Date.now()-n.lastA<4500) return; if(tag==='A') n.lastA=Date.now();
     if(lang==='ar'&&cidAC){ if(tag==='B'){ const lid=lnB?{L:'lane_left',R:'lane_right',M:'lane_middle'}[lnB]:null; const bid=(lid&&CLIPS.has(lid))?lid:cidB; if(bid) playClip(bid,null); return; } if(kindN==='arrive'&&tag==='C') return; if(playClip(cidAC,txt)){ afterClips(tag,next); return; } }
     speak(txt,true);}};
   // 3-stage voice cadence: ~200m announce, ~100m get-ready, at-maneuver command (speed-scaled, works at sim x4/x10)
@@ -1244,7 +1253,7 @@ $('modal').addEventListener('click',e=>{ if(e.target.id==='modal'&&LS.get('conse
   new ResizeObserver(()=>{ if(!dragging&&cur>4){ cur=off(); sh.style.transform=`translateY(${cur}px)`; placeFabs(); } }).observe(sh);
 })();
 document.querySelectorAll('.sndbtn').forEach(b=>b.onclick=sndToggle); sndUpdate(); applyLang(); renderCats(); renderQR(); $('speedo').onclick=()=>{ const v=!LS.get('spdWarn',true); LS.set('spdWarn',v); toast(v?t('spdOn'):t('spdOff'),2500); playClip(v?'speed_on':'speed_off',null,true); }; addEventListener('resize',placeCats); try{initMap();}catch(e){console.log("map init failed",e.message)} loadEvents(); setInterval(loadEvents,60000); consent();
-window.__S=S; window.__fixStepDirs=fixStepDirs; window.__clipFor=clipFor; window.__ttRoute=ttRoute; window.__prepRoute=prepRoute; window.__tollInfoT=tollInfo; window.__test={roadClass,tollAt,eventClips,afterClips,playAfter,info,destSide,instruction,startNav,voiceLine,voiceKind,vpick,pointAt,camApply,prepRoute,onFix,fetchRoutes,fetchValhalla,decodeShape,vhRoute,planRoute,avoidAhead,openReroute,sendReport,offerAltMidTrip,speak,arSpoken,webSpeak,sndToggle,ttsNative,renderSummary,showCard,loadCongestion,congDelay,applyCongestion,rankRoutes,loadLiveTraffic,liveDelay,routeColored,corridorAt,anchorCandidates,planRoute,fetchTomTomRoutes,ttRoute,slimRoute,useTrip};
+window.__S=S; window.__fixStepDirs=fixStepDirs; window.__clipFor=clipFor; window.__ttRoute=ttRoute; window.__prepRoute=prepRoute; window.__tollInfoT=tollInfo; window.__test={roadId,ttsAfter,roadClass,tollAt,eventClips,afterClips,playAfter,info,destSide,instruction,startNav,voiceLine,voiceKind,vpick,pointAt,camApply,prepRoute,onFix,fetchRoutes,fetchValhalla,decodeShape,vhRoute,planRoute,avoidAhead,openReroute,sendReport,offerAltMidTrip,speak,arSpoken,webSpeak,sndToggle,ttsNative,renderSummary,showCard,loadCongestion,congDelay,applyCongestion,rankRoutes,loadLiveTraffic,liveDelay,routeColored,corridorAt,anchorCandidates,planRoute,fetchTomTomRoutes,ttRoute,slimRoute,useTrip};
 
 new ResizeObserver(placeFabs).observe($('sheet')); addEventListener('resize',()=>{placeFabs();placeCats();}); placeFabs();
 

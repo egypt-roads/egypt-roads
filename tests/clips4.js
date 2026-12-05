@@ -20,7 +20,7 @@ async function sim(key,stepFn,pre){return p.evaluate(async(rt,key,pre)=>{const S
 let r1=await sim('last','gm',700);console.log(JSON.stringify(r1));
 a('arrival: arriving, then dest_right, then arrived (in order)',(()=>{const l=r1.log,i=l.indexOf('arriving'),j=l.indexOf('dest_right'),k=l.indexOf('arrived');return i>=0&&j>i&&k>j})());
 await sleep(3000);let axi=st.ca.cls.find(x=>x[2]==='axis_road'); let r2=await sim(axi[0],'ca',500);console.log(JSON.stringify(r2));
-a('axis step: maneuver clip then axis_road follow-up',r2.log.includes('axis_road')&&r2.log.indexOf('axis_road')>0);
+a('axis step: maneuver clip then axis_road follow-up',r2.log.includes('road_axis_26july')&&r2.log.indexOf('road_axis_26july')>0);
 // then_ : find a step pair <200 m
 const pair=await p.evaluate((rt)=>{const r=window.__prepRoute(window.__ttRoute(rt));const T=window.__test;for(let i=1;i<r._steps.length-2;i++){const s2=r._steps[i+1];const k2=window.__test.roadClass?0:0; if(s2._at-r._steps[i]._at<200){return [i,r._steps[i].maneuver.modifier,s2.maneuver.type,s2.maneuver.modifier];}}return null;},R.ga);
 console.log('pair',JSON.stringify(pair));
