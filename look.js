@@ -1,4 +1,4 @@
-// look.js (v1.1.61): premium map look on top of the OpenFreeMap "positron" style. Runtime paint tweaks only (no custom style file),
+// look.js (v1.1.62): premium map look on top of the OpenFreeMap "positron" style. Runtime paint tweaks only (no custom style file),
 // so offline map download and tile sources are unchanged. Day / night, auto by clock with manual override. 3D buildings at zoom 16+.
 (function(g){
 const AMBER={motorway:'#f0a030',trunk:'#f4b350',primary:'#f9d391'};
@@ -26,6 +26,10 @@ function applyMode(m,night){
   for(const id of P.label){ setP(m,id,'text-color',d?'#2f3944':'#d3dae1'); setP(m,id,'text-halo-color',d?'#ffffff':'#0e1319'); setP(m,id,'text-halo-width',1.6);
     const ts=orig.has('l|'+id+'|text-size')?orig.get('l|'+id+'|text-size'):m.getLayoutProperty(id,'text-size'); if(ts!=null){ orig.set('l|'+id+'|text-size',ts); m.setLayoutProperty(id,'text-size',scaleSize(ts,1.25)); } }
   if(m.getLayer('look-3d')){ m.setPaintProperty('look-3d','fill-extrusion-color',d?'#e4dfd5':'#222b35'); }
+  // v1.1.62: route look per mode (guarded: route layers are added after Look.init on first load)
+  setP(m,'route-glow','line-opacity',0,.5);
+  setP(m,'route','line-color',d?['coalesce',['get','color'],'#00b894']:['coalesce',['get','color'],'#2ee6a8']);
+  setP(m,'route-outline','line-color',d?'#053228':'#011a14');
   g.Look.night=night; try{ document.documentElement.classList.toggle('nightmap',night); }catch{}
 }
 function add3d(m){ if(m.getLayer('look-3d')||!m.getSource('openmaptiles')) return; const first=(m.getStyle().layers.find(l=>l.type==='symbol')||{}).id;
