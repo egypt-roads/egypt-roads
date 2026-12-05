@@ -175,6 +175,7 @@ function ttRoute(rt){
     else if(g.instructionType==='TURN'&&g.junctionType==='ROUNDABOUT') type='roundabout';
     const man={type,modifier:m2,location:[g.point.longitude,g.point.latitude]};
     if(g.roundaboutExitNumber!=null) man.exit=g.roundaboutExitNumber;
+    if(type==='arrive'){ const mm=/ARRIVE_(LEFT|RIGHT)/.exec(g.maneuver||''); if(mm) man.destSide=mm[1].toLowerCase(); }
     steps.push({distance:Math.max(0,(next?next.routeOffsetInMeters:sum.lengthInMeters||0)-(g.routeOffsetInMeters||0)),
       duration:Math.max(0,(next?next.travelTimeInSeconds:sum.travelTimeInSeconds||0)-(g.travelTimeInSeconds||0)),
       name:g.street||'',mode:'driving',maneuver:man,intersections:[]});
@@ -582,24 +583,53 @@ function arSpoken(text){ let s=String(text); for(const [re,rp] of AR_TTS) s=s.re
 // v1.1.51: bundled Orus clips (Arabic only). Phone TTS stays the fallback for anything without a clip or if a clip fails to play.
 const CLIPS=new Set('accident,alt_ask,alt_found,arrived,arriving,axis_road,breakdown,bump,cam_ahead_soon,cam_limit_100,cam_limit_120,cam_limit_60,cam_limit_80,closure,desert_road,dest_left,dest_right,down_left,down_right,exit_1,exit_2,exit_3,exit_4,exit_5,exit_generic,flood,fork_left,fork_right,go_start,gps_found,gps_lost,gps_none,gps_off,gps_waiting,keep_left,keep_right,lane_change,lane_left,lane_middle,lane_right,light_out,main_road,merge,nav_end,net_back,no_internet,off_route,official_notice,other_report,over_limit,police,pothole,ramp_bridge_down,ramp_bridge_up,ramp_down,ramp_left,ramp_right,ramp_up,rb_1,rb_2,rb_3,rb_4,rb_5,rb_6,rb_exit,ready_left,ready_right,ready_straight,ready_uturn,report_sent,report_undone,reroute_fail,reroute_ok,reroute_wait,ring_road,road_closed_now,road_works,roundabout,route_unchanged,service_road,sharp_left,sharp_right,side_left,side_right,sim_mode,slight_left,slight_right,slow_down,sound_off,sound_on,speed_cam,speed_off,speed_on,stop_added,stop_reached,straight,then_left,then_right,toll_road,traffic_ahead,traffic_heavy,tunnel,turn_left,turn_right,under_bridge,user_report,uturn'.split(','));
 const CLIP_KIND={left:'turn_left',right:'turn_right',slight_left:'slight_left',slight_right:'slight_right',sharp_left:'sharp_left',sharp_right:'sharp_right',straight:'straight',uturn:'uturn',roundabout:'roundabout',onramp:'ramp_up',exit:'ramp_down',fork_left:'fork_left',fork_right:'fork_right',merge:'merge'};
+const SIDE_RE=/دخلة|جانبي|خدمة|\bservice\b/i;
 const READY_KIND={left:'ready_left',right:'ready_right',slight_left:'ready_left',slight_right:'ready_right',sharp_left:'ready_left',sharp_right:'ready_right',straight:'ready_straight',uturn:'ready_uturn'};
-// which clip announces this step (v1.1.53: roundabout exit number, ramp side, bridge ramp, exit number, fork side, merge)
+// which clip announces this step (v1.1.53, v1.1.54 adds keep_, side_, exit_generic, arriving: roundabout exit number, ramp side, bridge ramp, exit number, fork side, merge)
 function clipFor(step,stage){
   if(lang!=='ar') return null; const kind=voiceKind(step), m=step.maneuver, mod=m.modifier||'';
-  if(kind==='arrive') return null;
-  if(stage==='B'){ return READY_KIND[kind]&&CLIPS.has(READY_KIND[kind])?READY_KIND[kind]:null; }
+  if(kind==='arrive') return stage==='B'?null:'arriving';
+  if(stage==='B'){ if(kind==='fork_left'||kind==='fork_right') return kind==='fork_left'?'keep_left':'keep_right'; return READY_KIND[kind]&&CLIPS.has(READY_KIND[kind])?READY_KIND[kind]:null; }
   let id=null;
   if(kind==='roundabout'){ const e=+m.exit; id=(e>=1&&e<=6&&CLIPS.has('rb_'+e))?'rb_'+e:'roundabout'; }
   else if(kind==='onramp'){ id=isBridgey(step)?'ramp_bridge_up':/right/.test(mod)?'ramp_right':/left/.test(mod)?'ramp_left':'ramp_up'; }
-  else if(kind==='exit'){ const ex=String(step.exits||'').trim(); id=/^[1-5]$/.test(ex)?'exit_'+ex:isBridgey(step)?'ramp_bridge_down':/right/.test(mod)?'down_right':/left/.test(mod)?'down_left':'ramp_down'; }
+  else if(kind==='exit'){ const ex=String(step.exits||'').trim(); id=/^[1-5]$/.test(ex)?'exit_'+ex:ex?'exit_generic':isBridgey(step)?'ramp_bridge_down':/right/.test(mod)?'down_right':/left/.test(mod)?'down_left':(m.type==='exit'?'exit_generic':'ramp_down'); }
+  else if(/^(slight_|sharp_)?(left|right)$/.test(kind)&&SIDE_RE.test(step.name||'')&&!/sharp|uturn/.test(kind)) id='side_'+(/left/.test(kind)?'left':'right');
   else id=CLIP_KIND[kind]||null;
   return id&&CLIPS.has(id)?id:(CLIP_KIND[kind]&&CLIPS.has(CLIP_KIND[kind])?CLIP_KIND[kind]:null); }
 let clipEl=null; window.__clipLog=[];
+let clipQ=[],clipBusy=0; const infoAt={};
+function clipNext(){ clipBusy=0; let x; while((x=clipQ.shift())){ if(Date.now()-x.t<9000){ _playClip(x.id); return; } } }
+function _playClip(id,fb){
+  try{ ttsStop(); if(!clipEl) clipEl=new Audio(); clipEl.onended=clipNext; clipEl.src='voice/'+id+'.mp3'; clipBusy=Date.now(); window.__clipLog.push(id);
+    const pr=clipEl.play(); if(pr&&pr.catch) pr.catch(e=>{ if(e&&e.name==='AbortError') return; window.__clipLog.push('FAIL:'+id); if(fb) speak(fb,true); clipNext(); });
+    return true; }catch(e){ return false; } }
 function playClip(id,fallbackText,force){
   if(!CLIPS.has(id)) return false; if(!S.voice&&!force) return true; if(lang!=='ar') return false;
-  try{ ttsStop(); if(!clipEl) clipEl=new Audio(); clipEl.src='voice/'+id+'.mp3'; window.__clipLog.push(id);
-    const pr=clipEl.play(); if(pr&&pr.catch) pr.catch(e=>{ if(e&&e.name==='AbortError') return; window.__clipLog.push('FAIL:'+id); if(fallbackText) speak(fallbackText,true); });
-    return true; }catch(e){ return false; } }
+  clipQ=[]; return _playClip(id,fallbackText); }
+// v1.1.54: follow-up clip, plays after the current clip ends (never cuts a turn command); stale ones (>9 s) are dropped
+function playAfter(id){ if(!CLIPS.has(id)||!S.voice||lang!=='ar') return;
+  if(clipBusy&&Date.now()-clipBusy<7000){ if(clipQ.length<2) clipQ.push({id,t:Date.now()}); setTimeout(()=>{ if(clipQ.length&&clipBusy&&Date.now()-clipBusy>=6900) clipNext(); },7100); }
+  else _playClip(id); }
+function info(id,gap){ const now=Date.now(); if(now-(infoAt[id]||0)<(gap||60000)) return; infoAt[id]=now; playAfter(id); }
+// road class from the road name (Arabic or the English names TomTom returns)
+const RC_LIST=[['tunnel',/نفق|tunnel/i],['under_bridge',/تحت (ال)?كوبري|under ?(the )?bridge/i],['ring_road',/الدائري|dorry|\bring ?r(oa)?d/i],['axis_road',/محور|\baxis\b|corridor|mehwar|mehwer/i],['desert_road',/صحراوي|desert/i],['service_road',/خدمة|جانبي|\bservice\b/i]];
+function roadClass(st){ if(!st) return null; const nm=[st.name,st.ref].join(' '); for(const [k,re] of RC_LIST) if(re.test(nm)) return k; return null; }
+const destSide=st=>{ const m=st.maneuver||{}; return m.destSide||(/^(left|right)$/.test(m.modifier||'')?m.modifier:''); };
+function afterClips(tag,next){ const r=S.route, st=r._steps[next], pv=r._steps[next-1], k=voiceKind(st);
+  if(tag==='A'){ if(k==='arrive'){ const sd=destSide(st); if(sd) playAfter('dest_'+sd); return; }
+    const c=roadClass(st), pc=roadClass(pv); if(c&&c!==pc) playAfter(c); else if(!c&&pc==='service_road') playAfter('main_road'); }
+  else if(tag==='C'){ const s2=r._steps[next+1]; if(s2&&s2._at-st._at<200){ const k2=voiceKind(s2); if(/^(slight_|sharp_)?(left|right)$/.test(k2)) playAfter('then_'+(/left/.test(k2)?'left':'right')); } } }
+const TOLLBAD=/طيار|الكابتن|الإقلاع|الاقلاع|مطار|الشهيد|captain|airport|takeoff/i;
+function tollAt(pos){ if(!TOLLS||!TOLLGRID) return null; const cx=Math.floor(pos[0]/0.01), cy=Math.floor(pos[1]/0.01);
+  for(let dx=-1;dx<=1;dx++) for(let dy=-1;dy<=1;dy++){ const a=TOLLGRID.get((cx+dx)+','+(cy+dy)); if(!a) continue; for(const [wi,si] of a){ const w=TOLLS.ways[wi][1]; if(projSeg(pos,w[si],w[si+1]).d<=25) return TOLLS.ways[wi][0]||' '; } } return null; }
+function eventClips(n,r,pos,curAlong,speed,sim){
+  const now=Date.now();
+  if(!sim){ if(n.lost){ n.lost=0; info('gps_found',5000); } n.lastFixAt=now; n.rawSpd=speed||0; }
+  if(TOLLGRID&&(!n._tT||now-n._tT>1500)){ n._tT=now; const h=tollAt(pos); const inT=h!==null&&!TOLLBAD.test(h); if(inT&&!n._toll&&tollInfo(r)&&tollInfo(r).on) info('toll_road',600000); n._toll=inT; }
+  if(S.live&&S.live.corridors&&(!n._trT||now-n._trT>4000)){ n._trT=now; n.trF=n.trF||{}; const here=corridorAt(pos[0],pos[1]);
+    for(const d of [500,1000,1800]){ const p=pointAt(r,Math.min(r._len,curAlong+d)); const c=corridorAt(p[0],p[1]); if(!c||(here&&here.id===c.id)||n.trF[c.id]) continue;
+      const clip=c.closed?'road_closed_now':(c.ratio!=null&&c.ratio<0.5)?'traffic_heavy':(c.ratio!=null&&c.ratio<0.8)?'traffic_ahead':null; if(clip){ n.trF[c.id]=1; info(clip,20000); break; } } } }
 function speak(text,noClip){
   if(!S.voice) return;
   try{ if(lang==='ar'){ text=String(text).replace(/(\d) م(?![\u0600-\u06FF])/g,'$1 متر').replace(/(\d) كم(?![\u0600-\u06FF])/g,'$1 كيلومتر'); text=arSpoken(text); }
@@ -620,13 +650,16 @@ function startNav(simulated){
   requestWake(); initBeep(); renderQR(); $('speedo').hidden=false; $('spdv').textContent='0'; $('spdl').textContent='—';
   if(simulated){ S.nav.pos=r.geometry.coordinates[0].slice(); S.nav.timer=setInterval(simTick,200); }
   else startGps();
+  for(const k in infoAt) delete infoAt[k];
   { const g0=instruction(r._steps[0]).main; if(!playClip('go_start',g0)) speak(g0); }
+  if(simulated) playAfter('sim_mode');
+  else S.nav.lostT=setInterval(()=>{ const n=S.nav; if(!n||!n.lastFixAt||n.lost) return; if(Date.now()-n.lastFixAt>20000&&(n.rawSpd||0)>2){ n.lost=1; info('gps_lost',120000); } },4000);
 }
 function setBanner(){ $('hudAlert').hidden=false; $('hudAlert').className=''; $('hudAlert').textContent=S.nav.simulated?t('simBanner'):t('gpsBanner'); $('hudAlert').style.background=S.nav.simulated?'#7a6a2a':'#6b4a00'; }
 function set3d(on){ try{ const st=map.getStyle(); (st.layers||[]).forEach(l=>{ if(l.type==='fill-extrusion') map.setLayoutProperty(l.id,'visibility',on?'visible':'none'); }); }catch{} }
 function stopNav(){
   const n=S.nav; if(!n) return;
-  try{ clearInterval(n.timer); }catch{} try{ stopGps(); }catch{} S.nav=null;
+  try{ clearInterval(n.timer); clearInterval(n.lostT); }catch{} try{ stopGps(); }catch{} S.nav=null;
   ttsStop();
   document.body.classList.remove('nav'); set3d(true); setTimeout(placeCats,0); setTimeout(placeFabs,50); $('speedo').hidden=true; $('hud').hidden=true; $('stopBtn').hidden=true; $('rerBtn').hidden=true; $('goBtn').hidden=false; $('simBtn').hidden=false; $('backRouteBtn').hidden=false; $('simctl').hidden=true;
   try{ map.easeTo({pitch:0,bearing:0,zoom:Math.min(map.getZoom(),11),duration:600}); }catch{} try{ releaseWake(); }catch{} if(!S.meLive&&S.from&&mapReady) setMe(S.from,0); saveTrip(); if(window.__backSched) __backSched();
@@ -634,7 +667,7 @@ function stopNav(){
 function simTick(){
   const n=S.nav,r=S.route; if(!n) return; n.along+=n.speed*0.2*n.mult; const total=r._len;
   if(n.along>=total){ n.along=total; }
-  const pos=pointAt(r,n.along); n.speed=16.7; onFix(pos,16.7,true); if(n.along>=total) setTimeout(stopNav,2500);
+  const pos=pointAt(r,n.along); n.speed=16.7; onFix(pos,16.7,true); if(n.along>=total&&!n.endT) n.endT=setTimeout(stopNav,2500);
 }
 function pointAt(r,a){const g=r.geometry.coordinates,c=r._cum;let i=1;while(i<c.length-1&&c[i]<a)i++;const f=(a-c[i-1])/((c[i]-c[i-1])||1);return [g[i-1][0]+(g[i][0]-g[i-1][0])*f,g[i-1][1]+(g[i][1]-g[i-1][1])*f,i];}
 let geoWatch=null,capGeo=null,geoNative=false;
@@ -643,12 +676,12 @@ function gpsDiag(e){ setTimeout(placeCats,50); const m=e&&(e.message||e.code)||'
 async function nativePerm(g){ try{ let p=await g.checkPermissions(); if(p.location!=='granted'&&p.coarseLocation!=='granted'){ p=await g.requestPermissions({permissions:['location','coarseLocation']}); } return (p.location==='granted'||p.coarseLocation==='granted')?'granted':'denied'; }catch(e){ startGps._err=e; return /not enabled/i.test(e&&(e.message||e.code)||'')?'services':'error'; } }
 async function openLocSettings(){ try{ const C=window.Capacitor; if(C&&C.isNativePlatform&&C.isNativePlatform()) await C.registerPlugin('AppSettings').openLocationSettings(); else toast(t('locNativeOnly'),3000); }catch(e){ toast((lang==='ar'?'تعذر فتح الإعدادات: ':'Could not open settings: ')+(e&&e.message||''),4000); } }
 function startGps(){
-  $('hudInstr').textContent=t('waitingGps');
+  $('hudInstr').textContent=t('waitingGps'); info('gps_waiting',5000);
   const onPos=p=>onFix([p.coords.longitude,p.coords.latitude],p.coords.speed>0?p.coords.speed:null,false);
-  clearTimeout(startGps._w); startGps._w=setTimeout(()=>{ if(S.nav&&!S.nav.lastFix){ gpsDiag(startGps._err); diagToast(t('gpsNone'),'no fix in 25s');} },25000);
+  clearTimeout(startGps._w); startGps._w=setTimeout(()=>{ if(S.nav&&!S.nav.lastFix){ gpsDiag(startGps._err); diagToast(t('gpsNone'),'no fix in 25s'); info('gps_none',60000); } },25000);
   const g=NG();
   if(g){ geoNative=true; (async()=>{
-    const pr=await nativePerm(g); if(pr!=='granted'){ startGps._err=startGps._err||{message:pr}; gpsDiag(startGps._err); if(pr==='services') diagToast(t('gpsServices'),'services:off'); else openLocFix(); return; }
+    const pr=await nativePerm(g); if(pr!=='granted'){ startGps._err=startGps._err||{message:pr}; gpsDiag(startGps._err); if(pr==='services') diagToast(t('gpsServices'),'services:off'); else openLocFix(); if(pr==='services'||pr==='denied') info('gps_off',60000); return; }
     let got=false; const ok=p=>{ got=true; clearTimeout(startGps._w); onPos(p); };
     // quick network / last-known fix first
     g.getCurrentPosition({enableHighAccuracy:false,timeout:10000,maximumAge:120000}).then(p=>{ if(!got&&S.nav&&!S.nav.simulated) onPos(p); }).catch(e=>{ startGps._err=e; });
@@ -657,7 +690,7 @@ function startGps(){
     begin(); })();
     return; }
   geoNative=false;
-  const err=e=>{ startGps._err=e; if(e&&e.code===1) openLocFix(); else diagToast(t('gpsSlow'),'web:err'+(e&&e.code||'?')); };
+  const err=e=>{ startGps._err=e; if(e&&e.code===1){ openLocFix(); info('gps_off',60000); } else diagToast(t('gpsSlow'),'web:err'+(e&&e.code||'?')); };
   if(navigator.geolocation){
     const gg=navigator.geolocation; let hi=true, got=false;
     const ok=p=>{got=true; clearTimeout(startGps._w); onPos(p);};
@@ -717,13 +750,13 @@ function camApply(o,sim){
 }
 function onFix(pos,speed,sim){
   const n=S.nav,r=S.route; if(!n) return;
-  const prevFix=n.lastFix; n.lastFix=pos; if(speed!=null) n.speed=Math.max(speed,2);
+  const prevFix=n.lastFix; n.lastFix=pos; if(!sim&&!prevFix) info('gps_found',5000); if(speed!=null) n.speed=Math.max(speed,2);
   if(!n._sv||Date.now()-n._sv>15000){ n._sv=Date.now(); saveTrip(); }
   const mb=prevFix?bearing(prevFix,pos):(n.mb||0); n.mb=mb; if(!sim){ S.me=pos; S.meLive=true; } setMe(pos,mb);
   const s=snap(r,pos,Math.max(0,(n.progIdx||0)-3)); n.progIdx=s.i||0;
   if(!sim){ if(s.d>120){ if(++n.off>=3){ n.off=0; toast(t('offRoute')); { const ot=vpick((VOICE[lang]||VOICE.en).offroute,'offr'); if(!playClip('off_route',ot)) speak(ot,true); } S.from=pos; reroute(pos); return; } } else n.off=0; n.along=s.along; }
   const along=sim?n.along*r._scale:s.along*r._scale; // metres along OSRM distance
-  navExtras(n,r,pos,sim?n.along:s.along,speed,sim);
+  navExtras(n,r,pos,sim?n.along:s.along,speed,sim); eventClips(n,r,pos,sim?n.along:s.along,speed,sim);
   // current step
   let idx=0; for(let i=0;i<r._steps.length;i++){ if(r._steps[i]._at<=along+1) idx=i; } const next=Math.min(idx+1,r._steps.length-1);
   n.stepIdx=idx; const nstep=r._steps[next], toMan=Math.max(0,(nstep._at||r.distance)-along);
@@ -742,9 +775,9 @@ function onFix(pos,speed,sim){
   if(sim||prevFix) camApply({center:pos,bearing:brg,zoom:camZ,pitch:55},sim);
   const ins=instruction(nstep,r._steps[next-1]);
   $('hudIcon').textContent=ins.icon; $('hudDist').textContent=fmtDist(toMan); $('hudInstr').textContent=ins.main; $('hudLane').textContent=ins.lane;
-  const cidAC=clipFor(nstep,'A'), cidB=clipFor(nstep,'B'), lnB=(laneInfo(r._steps[next-1])||{}).side;
+  const kindN=voiceKind(nstep), cidAC=clipFor(nstep,'A'), cidB=clipFor(nstep,'B'), lnB=(laneInfo(r._steps[next-1])||{}).side;
   const fire=(tag,txt)=>{const k=next+':'+tag; if(!n.fired[k]){n.fired[k]=1;
-    if(lang==='ar'&&cidAC){ if(tag==='B'){ const lid=lnB?{L:'lane_left',R:'lane_right',M:'lane_middle'}[lnB]:null; const bid=(lid&&CLIPS.has(lid))?lid:cidB; if(bid) playClip(bid,null); return; } if(playClip(cidAC,txt)) return; }
+    if(lang==='ar'&&cidAC){ if(tag==='B'){ const lid=lnB?{L:'lane_left',R:'lane_right',M:'lane_middle'}[lnB]:null; const bid=(lid&&CLIPS.has(lid))?lid:cidB; if(bid) playClip(bid,null); return; } if(kindN==='arrive'&&tag==='C') return; if(playClip(cidAC,txt)){ afterClips(tag,next); return; } }
     speak(txt,true);}};
   // 3-stage voice cadence: ~200m announce, ~100m get-ready, at-maneuver command (speed-scaled, works at sim x4/x10)
   const dA=Math.max(210,vEff*12), dB=Math.max(110,vEff*6), dC=Math.max(30,vEff*1.4);
@@ -756,10 +789,10 @@ function onFix(pos,speed,sim){
       const title=h.e.source==='official'?(lang==='ar'?h.e.title_ar||h.e.title_en:h.e.title_en||h.e.title_ar):t('kind_'+h.e.kind);
       const label=`${h.e.source==='official'?t('officialNotice'):t('userReport')}${h.e.demo?' ('+t('demoSample')+')':''}`;
       const al=$('hudAlert'); al.hidden=false; al.className=h.e.source==='official'?'official':''; al.style.background=''; al.textContent=`⚑ ${t('closureAhead')} ${fmtDist(Math.max(dd,0))} · ${label}: ${title}. ${t('noReroute')}.`;
-      { const kc={bump:'bump',pothole:'pothole',breakdown:'breakdown',light:'light_out',closure:'closure',accident:'accident',police:'police',works:'road_works',flood:'flood',other:'other_report'}[h.e.kind]; const cl=(kc&&CLIPS.has(kc))?kc:(h.e.source==='official'?'official_notice':'user_report'); const st=`${t('closureAhead')} ${t('ahead')} ${fmtDist(Math.max(dd,0))}. ${label}. ${t('noReroute')}.`; if(!playClip(cl,st)) speak(st); } clearTimeout(n.alT); n.alT=setTimeout(()=>{if(S.nav)setBanner();},9000); } }
+      { const kc={bump:'bump',pothole:'pothole',breakdown:'breakdown',light:'light_out',closure:'closure',accident:'accident',police:'police',works:'road_works',flood:'flood',other:'other_report'}[h.e.kind]; const cl=(kc&&CLIPS.has(kc))?kc:(h.e.source==='official'?'official_notice':'user_report'); const st=`${t('closureAhead')} ${t('ahead')} ${fmtDist(Math.max(dd,0))}. ${label}. ${t('noReroute')}.`; if(!playClip(cl,st)) speak(st); else if(h.e.kind==='closure'&&tag==='c') playAfter('route_unchanged'); } clearTimeout(n.alT); n.alT=setTimeout(()=>{if(S.nav)setBanner();},9000); } }
   if(along>=r.distance-25&&!n.done){ n.done=1; if(!playClip('arrived',t('arrive'))) speak(t('arrive')); $('hudInstr').textContent=t('arrive'); $('hudIcon').textContent='🏁'; if(!sim) setTimeout(stopNav,4000); }
 }
-async function reroute(from){ try{ const rs=(await fetchRoutes(from,S.to)).map(prepRoute).map(r=>applyCongestion(r)); rankRoutes(rs); rs.forEach(r=>r._hits=routeEvents(r)); S.routes=rs; const n=S.nav; S.route=rs[0]; n.fired={};n.evFired={};n.progIdx=0;n.along=0; map.getSource('route').setData(routeColored(rs[0])); if(n) speak(vpick((VOICE[lang]||VOICE.en).rerouteok,'rok')); }catch{ toast(t('noroute')); } }
+async function reroute(from){ playAfter('reroute_wait'); try{ const rs=(await fetchRoutes(from,S.to)).map(prepRoute).map(r=>applyCongestion(r)); rankRoutes(rs); rs.forEach(r=>r._hits=routeEvents(r)); S.routes=rs; const n=S.nav; S.route=rs[0]; n.fired={};n.evFired={};n.progIdx=0;n.along=0; map.getSource('route').setData(routeColored(rs[0])); if(n){ const rt=vpick((VOICE[lang]||VOICE.en).rerouteok,'rok'); if(CLIPS.has('reroute_ok')&&lang==='ar'&&S.voice) playAfter('reroute_ok'); else speak(rt); } }catch{ toast(t('noroute')); playAfter('reroute_fail'); } }
 
 // ---------- mid-trip reroute ----------
 function bearingDeg(a,b){ const la1=rad(a[1]),la2=rad(b[1]),dl=rad(b[0]-a[0]); const y=Math.sin(dl)*Math.cos(la2), x=Math.cos(la1)*Math.sin(la2)-Math.sin(la1)*Math.cos(la2)*Math.cos(dl); return (Math.atan2(y,x)*180/Math.PI+360)%360; }
@@ -779,7 +812,7 @@ async function fetchRoutesVia(from,via,to){
 function applyNavRoutes(rs){ S.routes=rs; S.route=rs[0]; const n=S.nav; if(n){ n.fired={};n.evFired={};n.progIdx=0;n.along=0; } map.getSource('route').setData(routeColored(rs[0])); map.getSource('route-alt').setData({type:'FeatureCollection',features:rs.slice(1).map(r=>({type:'Feature',geometry:r.geometry}))}); }
 async function avoidAhead(){
   const pos=S.nav&&S.nav.lastFix; if(!S.nav||!pos||!S.route){ toast(t('noroute')); return; }
-  toast(t('routing'),2500);
+  toast(t('routing'),2500); playAfter('reroute_wait');
   const ahead=ptAhead(S.route,pos,1500);
   if(!ahead){ reroute(pos); return; } // closer to the destination than the detour distance: just recompute
   const cs=S.route.geometry.coordinates, i=ahead[2], brg=bearingDeg(cs[i],cs[Math.min(i+1,cs.length-1)]);
@@ -798,7 +831,7 @@ function openReroute(){
   $('rrPlain').onclick=()=>{ m.hidden=true; const pos=(S.nav&&S.nav.lastFix)||S.me; if(pos){ toast(t('routing'),2500); reroute(pos); } };
   $('rrAvoid').onclick=()=>{ m.hidden=true; avoidAhead(); };
 }
-function offerAltMidTrip(){ setTimeout(()=>{ if(!S.nav) return; const m=$('modal'),box=$('modalBox'); m.hidden=false;
+function offerAltMidTrip(){ setTimeout(()=>{ if(!S.nav) return; const m=$('modal'),box=$('modalBox'); m.hidden=false; playAfter('alt_ask');
   box.innerHTML=`<h3>${t('reportSentAlt')}</h3><button class="btn primary" id="faY">${t('findAlt')}</button><button class="btn" id="faN">${t('keepGoing')}</button>`;
   $('faY').onclick=()=>{ m.hidden=true; avoidAhead(); };
   $('faN').onclick=()=>m.hidden=true;
@@ -1047,10 +1080,11 @@ function navExtras(n,r,pos,curAlong,speed,sim){
   const kmh=speed!=null?Math.round(speed*3.6):0; n.kmh=kmh; const lim=limitAt(r,pos,n.mb||0); if(lim!=null){n.lim=lim;n.limAt=Date.now();} else if(n.lim&&Date.now()-n.limAt>20000) n.lim=null;
   $('spdv').textContent=kmh; $('spdl').textContent=n.lim!=null?n.lim:'—'; $('speedo').classList.toggle('nolimit',n.lim==null);
   const warnOn=LS.get('spdWarn',true), over=warnOn&&n.lim!=null&&kmh>n.lim+5; $('speedo').classList.toggle('over',!!over);
-  if(over&&Date.now()-(n.beepAt||0)>10000){ n.beepAt=Date.now(); beep(); if(!playClip('over_limit',t('spdOver'))) speak(t('spdOver')); }
+  if(over&&Date.now()-(n.beepAt||0)>10000){ n.beepAt=Date.now(); beep(); n.overSeq=(n.overSeq||0)+1; const oc=(n.overSeq%2===0)?'slow_down':'over_limit'; if(!playClip(oc,t('spdOver'))) speak(t('spdOver')); }
+  if(!over) n.overSeq=0;
   // fixed speed cameras ahead on the route (Egypt only)
-  if(inEgypt(pos)&&r._cams){ for(const c of r._cams){ if(c.a.d>40) continue; const dd=c.a.along-curAlong; if(dd<0||dd>600||n.camFired&&n.camFired[c.id]) continue; n.camFired=n.camFired||{}; n.camFired[c.id]=1;
-      const al=$('hudAlert'); al.hidden=false; al.className=''; al.style.background=''; al.textContent=`📷 ${t('camAhead')} ${fmtDist(Math.max(dd,0))}${c.v?' · '+c.v+' km/h':''} · ${t('camLabel')}`; { const ct=`${t('camAhead')} ${t('ahead')} ${fmtDist(Math.max(dd,0))}`; const cl='cam_limit_'+c.v; if(!playClip(CLIPS.has(cl)?cl:'speed_cam',ct)) speak(ct); } clearTimeout(n.alT); n.alT=setTimeout(()=>{if(S.nav)setBanner();},9000); } }
+  if(inEgypt(pos)&&r._cams){ for(const c of r._cams){ if(c.a.d>40) continue; const dd=c.a.along-curAlong; if(dd>600&&dd<=1300&&!(n.camSoon&&n.camSoon[c.id])){ (n.camSoon=n.camSoon||{})[c.id]=1; info('cam_ahead_soon',15000); continue; } if(dd<0||dd>600||n.camFired&&n.camFired[c.id]) continue; n.camFired=n.camFired||{}; n.camFired[c.id]=1;
+      const al=$('hudAlert'); al.hidden=false; al.className=''; al.style.background=''; al.textContent=`📷 ${t('camAhead')} ${fmtDist(Math.max(dd,0))}${c.v?' · '+c.v+' km/h':''} · ${t('camLabel')}`; { const ct=`${t('camAhead')} ${t('ahead')} ${fmtDist(Math.max(dd,0))}`; const cl='cam_limit_'+c.v; if(!playClip(CLIPS.has(cl)?cl:'speed_cam',ct)) speak(ct); else if(c.v&&kmh>c.v+5) playAfter('slow_down'); } clearTimeout(n.alT); n.alT=setTimeout(()=>{if(S.nav)setBanner();},9000); } }
   // add-a-stop reached
   if(S.via&&S.viaTo===JSON.stringify(S.to)&&hav(pos,S.via)<60){ S.via=null; if(!playClip('stop_reached',t('stopReached'))) speak(t('stopReached')); toast(t('stopReached')); drawPoints(); }
   placeCats();
@@ -1148,8 +1182,8 @@ document.querySelectorAll('#plan .field').forEach((f,i)=>f.onclick=()=>openPicke
 $('langBtn').onclick=()=>{lang=lang==='ar'?'en':'ar';LS.set('lang',lang);applyLang();renderCats();poiDraw();renderQR();};
 $('carBtn').onclick=openCars; $('infoBtn').onclick=openInfo; $('offBtn').onclick=openOffline; $('tripsBtn').onclick=openTrips;
 function netTag(){const el=$('offTag');el.hidden=navigator.onLine;el.textContent=t('offOffline');}
-addEventListener('online',netTag);addEventListener('offline',netTag);netTag(); $('reportBtn').onclick=openReport;
-$('goBtn').onclick=()=>startNav(false); $('simBtn').onclick=()=>startNav(true); $('backRouteBtn').onclick=()=>clearRoute(); $('stopBtn').onclick=stopNav; $('rerBtn').onclick=openReroute;
+addEventListener('online',()=>{ netTag(); if(S.nav&&window.__offAnn){ window.__offAnn=0; info('net_back',20000); } });addEventListener('offline',()=>{ netTag(); if(S.nav){ window.__offAnn=1; info('no_internet',30000); } });netTag(); $('reportBtn').onclick=openReport;
+$('goBtn').onclick=()=>startNav(false); $('simBtn').onclick=()=>startNav(true); $('backRouteBtn').onclick=()=>clearRoute(); $('stopBtn').onclick=()=>{ const was=S.nav&&!S.nav.done; stopNav(); if(was) playClip('nav_end',null); }; $('rerBtn').onclick=openReroute;
 $('locBtn').onclick=async()=>{
   const g=NG();
   if(g){ try{
@@ -1210,7 +1244,7 @@ $('modal').addEventListener('click',e=>{ if(e.target.id==='modal'&&LS.get('conse
   new ResizeObserver(()=>{ if(!dragging&&cur>4){ cur=off(); sh.style.transform=`translateY(${cur}px)`; placeFabs(); } }).observe(sh);
 })();
 document.querySelectorAll('.sndbtn').forEach(b=>b.onclick=sndToggle); sndUpdate(); applyLang(); renderCats(); renderQR(); $('speedo').onclick=()=>{ const v=!LS.get('spdWarn',true); LS.set('spdWarn',v); toast(v?t('spdOn'):t('spdOff'),2500); playClip(v?'speed_on':'speed_off',null,true); }; addEventListener('resize',placeCats); try{initMap();}catch(e){console.log("map init failed",e.message)} loadEvents(); setInterval(loadEvents,60000); consent();
-window.__S=S; window.__fixStepDirs=fixStepDirs; window.__clipFor=clipFor; window.__ttRoute=ttRoute; window.__prepRoute=prepRoute; window.__tollInfoT=tollInfo; window.__test={instruction,startNav,voiceLine,voiceKind,vpick,pointAt,camApply,prepRoute,onFix,fetchRoutes,fetchValhalla,decodeShape,vhRoute,planRoute,avoidAhead,openReroute,sendReport,offerAltMidTrip,speak,arSpoken,webSpeak,sndToggle,ttsNative,renderSummary,showCard,loadCongestion,congDelay,applyCongestion,rankRoutes,loadLiveTraffic,liveDelay,routeColored,corridorAt,anchorCandidates,planRoute,fetchTomTomRoutes,ttRoute,slimRoute,useTrip};
+window.__S=S; window.__fixStepDirs=fixStepDirs; window.__clipFor=clipFor; window.__ttRoute=ttRoute; window.__prepRoute=prepRoute; window.__tollInfoT=tollInfo; window.__test={roadClass,tollAt,eventClips,afterClips,playAfter,info,destSide,instruction,startNav,voiceLine,voiceKind,vpick,pointAt,camApply,prepRoute,onFix,fetchRoutes,fetchValhalla,decodeShape,vhRoute,planRoute,avoidAhead,openReroute,sendReport,offerAltMidTrip,speak,arSpoken,webSpeak,sndToggle,ttsNative,renderSummary,showCard,loadCongestion,congDelay,applyCongestion,rankRoutes,loadLiveTraffic,liveDelay,routeColored,corridorAt,anchorCandidates,planRoute,fetchTomTomRoutes,ttRoute,slimRoute,useTrip};
 
 new ResizeObserver(placeFabs).observe($('sheet')); addEventListener('resize',()=>{placeFabs();placeCats();}); placeFabs();
 

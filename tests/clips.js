@@ -15,7 +15,7 @@ for(const mode of (process.argv[2]||'real,broken,en').split(',')){
   while(Date.now()-t0<45000&&S.nav&&n.stepIdx<15) await new Promise(x=>setTimeout(x,300));await new Promise(x=>setTimeout(x,2500));
   return {log:window.__clipLog.slice(),said:window.__said.slice(),playing:window.__ended.slice()};},tt);
  console.log(mode,JSON.stringify(res));
- if(mode==='real'){a('clips requested for go_start and the fork/exit steps',res.log.includes('go_start')&&res.log.some(x=>/ramp_down|slight_|turn_/.test(x)));a('real HTMLAudio reached "playing" for the mp3s',res.playing.length>0&&res.playing.every(x=>/\.mp3$/.test(x)),res.playing.join(','));a('no TTS sentence for those while clips play (distance sentences not spoken)',res.said.filter(x=>/متر/.test(x)).length===0,JSON.stringify(res.said))}
+ if(mode==='real'){a('clips requested for go_start and the fork/exit steps',res.log.includes('go_start')&&res.log.some(x=>/ramp_down|down_|sharp_|slight_|turn_/.test(x)));a('real HTMLAudio reached "playing" for the mp3s',res.playing.length>0&&res.playing.every(x=>/\.mp3$/.test(x)),res.playing.join(','));a('no TTS sentence for those while clips play (distance sentences not spoken)',res.said.filter(x=>/متر/.test(x)).length===0,JSON.stringify(res.said))}
  if(mode==='broken'){a('failed clip falls back to phone TTS',res.log.some(x=>x.startsWith('FAIL:'))&&res.said.length>0,JSON.stringify(res.said.slice(0,2)))}
  if(mode==='en'){a('English: no clips, TTS only',res.log.length===0&&res.said.length>0)}
  a(mode+': no JS errors',errs.length===0,errs.slice(0,2).join('|'));await p.close();}

@@ -17,7 +17,7 @@ a('roundabout exit 2 -> rb_2, exit 9 -> generic roundabout',cf.rb2==='rb_2'&&cf.
 a('on-ramp: side and bridge variants',cf.upR==='ramp_right'&&cf.upBridge==='ramp_bridge_up');
 a('off-ramp: side, exit number 3, bridge',cf.dn==='down_left'&&cf.dn3==='exit_3'&&cf.dnBr==='ramp_bridge_down');
 a('fork and merge have their own clips',cf.forkL==='fork_left'&&cf.merge==='merge');
-a('turn, ready cue (stage B) and arrive',cf.turnR==='turn_right'&&cf.readyR==='ready_right'&&cf.readyU==='ready_uturn'&&cf.arr===null);
+a('turn, ready cue (stage B) and arrive',cf.turnR==='turn_right'&&cf.readyR==='ready_right'&&cf.readyU==='ready_uturn'&&cf.arr==='arriving');
 const ev=await p.evaluate(async()=>{window.__clipLog.length=0;const S=window.__S;const W=window.__test;S.voice=true;
  W.sndToggle();W.sndToggle();return window.__clipLog.slice();});
 a('sound toggle plays sound_off then sound_on',JSON.stringify(ev)==='["sound_off","sound_on"]',JSON.stringify(ev));
