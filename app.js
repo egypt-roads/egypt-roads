@@ -63,6 +63,9 @@ function initMap(){
     map.addLayer({id:'route-alt',type:'line',source:'route-alt',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#7d8f8c','line-width':6,'line-opacity':.7}});
     map.addLayer({id:'route-casing',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#07463b','line-width':11}});
     map.addLayer({id:'route',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['coalesce',['get','color'],'#19b394'],'line-width':7}});
+    try{ const LP=window.LOCAL_PLACES||[]; map.addSource('lplaces',{type:'geojson',data:{type:'FeatureCollection',features:LP.map(p=>({type:'Feature',properties:{ar:p.ar,en:p.en},geometry:{type:'Point',coordinates:[p.lon,p.lat]}}))}});
+      map.addLayer({id:'lplaces-lbl',type:'symbol',source:'lplaces',minzoom:10,layout:{'text-field':lang==='ar'?['get','ar']:['get','en'],'text-font':['Noto Sans Regular'],'text-size':13,'text-anchor':'center','text-allow-overlap':false},paint:{'text-color':'#333','text-halo-color':'#fff','text-halo-width':1.6}});
+      const hide=LP.flatMap(p=>p.hide||[]); if(hide.length) for(const l of map.getStyle().layers){ if(l.type==='symbol'&&l['source-layer']==='place'){ try{ map.setFilter(l.id,['all',l.filter||['has','name'],['!',['in',['get','name'],['literal',hide]]]]); }catch{} } } }catch(e){ console.warn('lplaces',e); }
     map.addSource('ev',{type:'geojson',data:empty()});
     map.addLayer({id:'ev-area',type:'circle',source:'ev',paint:{'circle-radius':['interpolate',['exponential',2],['zoom'],8,2,16,['*',['get','radius'],0.0165*4]],'circle-color':['case',['==',['get','source'],'official'],'#1d5fa8','#e08a14'],'circle-opacity':.14,'circle-stroke-color':['case',['==',['get','source'],'official'],'#1d5fa8','#e08a14'],'circle-stroke-width':1.5,'circle-stroke-opacity':.7}});
     map.addLayer({id:'ev-dot',type:'circle',source:'ev',paint:{'circle-radius':9,'circle-color':['case',['==',['get','source'],'official'],'#1d5fa8',['==',['get','kind'],'closure'],'#c8372d','#e08a14'],'circle-stroke-color':'#fff','circle-stroke-width':3}});
@@ -990,7 +993,7 @@ function openSearch(which){
     return ws.filter(w=>!items.some(f=>{ const p=f.properties||{}; return arNm([p.name,p.street,p.district,p.city,p.county,p.state].filter(Boolean).join(' ').toLowerCase()).includes(w); })); };
   const CLS={motorway:5,trunk:5,primary:4,aerodrome:4,secondary:3,tertiary:2,airfield:2,residential:1,helipad:0,city:5,town:4,village:4,suburb:3,neighbourhood:3,hamlet:3,quarter:3,locality:2};
   const rank=()=>{ const c=mapReady?map.getCenter():{lng:31.23,lat:30.05}; const q0=arNm(q.value.trim());
-    const sc=f=>{ const p=f.properties||{}; const n=arNm(p.name||p.street||''); const n2=n.replace(/^(قريه|مدينه|حي|منطقه)\s+/,''); let s=0; if(inEgypt(f.geometry.coordinates)) s+=15;
+    const sc=f=>{ if(f._local) return 1e6; const p=f.properties||{}; const n=arNm(p.name||p.street||''); const n2=n.replace(/^(قريه|مدينه|حي|منطقه)\s+/,''); let s=0; if(inEgypt(f.geometry.coordinates)) s+=15;
       if(n&&(n===q0||n2===q0)) s+=100; else if(n&&(n.startsWith(q0)||q0.startsWith(n))) s+=40;
       s+=(CLS[p.osm_value]||0)*8;
       const d=Math.hypot((f.geometry.coordinates[0]-c.lng)*111*Math.cos(c.lat*Math.PI/180),(f.geometry.coordinates[1]-c.lat)*111);
@@ -1012,10 +1015,12 @@ function openSearch(which){
     add(ar.filter(x=>x!=='جامعة').join(' ')); if(w.length>2) add(w.slice(0,-1).join(' ')); if(w.length===1&&/^[\u0600-\u06FF]+$/.test(v)&&!v.startsWith('ال')) add('ال'+arNorm(v)); return out.slice(0,5); };
   // v1.1.57: count only results that contain the typed name AND are in Egypt. Fuzzy hits in other countries (e.g. Sudan, Iraq for الطرفاية) used to fill the list, so the spelling variants (ة/ه) were never searched.
   const good=()=>{ const q0=arNm(q.value.trim().toLowerCase()); return items.filter(f=>{ const p=f.properties||{}; const c=f.geometry.coordinates; return inEgypt(c)&&arNm(String(p.name||p.street||'').toLowerCase()).includes(q0); }).length; };
+  // v1.1.59: local village list (names OSM spells wrongly or the map does not label); ranks first
+  const localMatch=v=>{ const q0=arNm(v.trim().toLowerCase()).replace(/^ال/,''); if(q0.length<3) return; for(const p of (window.LOCAL_PLACES||[])){ const names=[p.ar,p.en,...(p.alt||[])].map(x=>arNm(x.toLowerCase()).replace(/^ال/,'')); if(names.some(n=>n===q0||(q0.length>=4&&n.startsWith(q0)))){ const pt=[p.lon,p.lat]; const hid=(p.hide||[]).map(x=>arNm(x.toLowerCase())); items=items.filter(f=>!f._local&&!hid.includes(arNm(String((f.properties||{}).name||'').toLowerCase()))&&!(Math.abs(f.geometry.coordinates[0]-pt[0])<0.0008&&Math.abs(f.geometry.coordinates[1]-pt[1])<0.0008)); const f={type:'Feature',_local:true,geometry:{type:'Point',coordinates:pt},properties:{name:lang==='ar'?p.ar:p.en,city:p.area,state:'',country:'مصر',osm_value:'village'}}; f._n=(lang==='ar'?p.ar:p.en)+'، '+p.area; f._short=f._n; items.unshift(f); } } };
   const run=async(deep)=>{ const v=q.value.trim(); if(v.length<2){$('qres').innerHTML='';return;} const my=++seq; items=[]; $('qres').textContent='…';
     const vs=variants(v); try{ await photon(v,my); }catch{}
     for(const x of vs.slice(1)){ if(good()>=3||my!==seq) break; try{ await photon(x,my); }catch{} }
-    if(my!==seq) return; show();
+    if(my!==seq) return; localMatch(v); show();
     $('qmore').style.display='inline-block';
     if(deep||items.length<3){ try{ $('qres').insertAdjacentHTML('beforeend','<div style="opacity:.6">…</div>'); for(const x of vs){ await nominatim(x,my); if(my!==seq||good()>=3) break; await new Promise(r=>setTimeout(r,1100)); } }catch{ if(!items.length&&my===seq){ $('qres').textContent=t('fail'); return; } } if(my===seq) show(); } };
   q.oninput=()=>{clearTimeout(tm);tm=setTimeout(()=>run(false),350);};
