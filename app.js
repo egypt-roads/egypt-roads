@@ -988,10 +988,10 @@ function openSearch(which){
         if(areas) setTimeout(()=>toast(t('sameNameWarn')+': '+areas,7000,{label:t('changePick'),fn:()=>openSearch(which)}),400); } }); };
   const missingWords=()=>{ const ws=q.value.trim().toLowerCase().split(/\s+/).map(arNm).filter(w=>w.length>2&&!['شارع','طريق','ميدان','كوبري','كوبرى','street','road'].includes(w));
     return ws.filter(w=>!items.some(f=>{ const p=f.properties||{}; return arNm([p.name,p.street,p.district,p.city,p.county,p.state].filter(Boolean).join(' ').toLowerCase()).includes(w); })); };
-  const CLS={motorway:5,trunk:5,primary:4,aerodrome:4,secondary:3,tertiary:2,airfield:2,residential:1,helipad:0};
+  const CLS={motorway:5,trunk:5,primary:4,aerodrome:4,secondary:3,tertiary:2,airfield:2,residential:1,helipad:0,city:5,town:4,village:4,suburb:3,neighbourhood:3,hamlet:3,quarter:3,locality:2};
   const rank=()=>{ const c=mapReady?map.getCenter():{lng:31.23,lat:30.05}; const q0=arNm(q.value.trim());
-    const sc=f=>{ const p=f.properties||{}; const n=arNm(p.name||p.street||''); let s=0;
-      if(n&&n===q0) s+=100; else if(n&&(n.startsWith(q0)||q0.startsWith(n))) s+=40;
+    const sc=f=>{ const p=f.properties||{}; const n=arNm(p.name||p.street||''); const n2=n.replace(/^(قريه|مدينه|حي|منطقه)\s+/,''); let s=0; if(inEgypt(f.geometry.coordinates)) s+=15;
+      if(n&&(n===q0||n2===q0)) s+=100; else if(n&&(n.startsWith(q0)||q0.startsWith(n))) s+=40;
       s+=(CLS[p.osm_value]||0)*8;
       const d=Math.hypot((f.geometry.coordinates[0]-c.lng)*111*Math.cos(c.lat*Math.PI/180),(f.geometry.coordinates[1]-c.lat)*111);
       s-=Math.min(d,80)*0.5; return s; };
@@ -1009,13 +1009,15 @@ function openSearch(which){
     if(w.some(x=>TR[x])) add(ar.join(' '));
     const nv=arNorm(v); if(nv!==v) add(nv); // Arabic spelling variants: ة/ه ى/ي hamzas
     const strip=w.map(x=>x.length>3&&x.startsWith('ال')?x.slice(2):x).join(' '); if(strip!==v) add(strip); add(arNorm(strip));
-    add(ar.filter(x=>x!=='جامعة').join(' ')); if(w.length>2) add(w.slice(0,-1).join(' ')); return out.slice(0,4); };
+    add(ar.filter(x=>x!=='جامعة').join(' ')); if(w.length>2) add(w.slice(0,-1).join(' ')); if(w.length===1&&/^[\u0600-\u06FF]+$/.test(v)&&!v.startsWith('ال')) add('ال'+arNorm(v)); return out.slice(0,5); };
+  // v1.1.57: count only results that contain the typed name AND are in Egypt. Fuzzy hits in other countries (e.g. Sudan, Iraq for الطرفاية) used to fill the list, so the spelling variants (ة/ه) were never searched.
+  const good=()=>{ const q0=arNm(q.value.trim().toLowerCase()); return items.filter(f=>{ const p=f.properties||{}; const c=f.geometry.coordinates; return inEgypt(c)&&arNm(String(p.name||p.street||'').toLowerCase()).includes(q0); }).length; };
   const run=async(deep)=>{ const v=q.value.trim(); if(v.length<2){$('qres').innerHTML='';return;} const my=++seq; items=[]; $('qres').textContent='…';
     const vs=variants(v); try{ await photon(v,my); }catch{}
-    for(const x of vs.slice(1)){ if(items.length>=6||my!==seq) break; try{ await photon(x,my); }catch{} }
+    for(const x of vs.slice(1)){ if(good()>=3||my!==seq) break; try{ await photon(x,my); }catch{} }
     if(my!==seq) return; show();
     $('qmore').style.display='inline-block';
-    if(deep||items.length<3){ try{ $('qres').insertAdjacentHTML('beforeend','<div style="opacity:.6">…</div>'); for(const x of vs){ await nominatim(x,my); if(my!==seq||items.length>=8) break; await new Promise(r=>setTimeout(r,1100)); } }catch{ if(!items.length&&my===seq){ $('qres').textContent=t('fail'); return; } } if(my===seq) show(); } };
+    if(deep||items.length<3){ try{ $('qres').insertAdjacentHTML('beforeend','<div style="opacity:.6">…</div>'); for(const x of vs){ await nominatim(x,my); if(my!==seq||good()>=3) break; await new Promise(r=>setTimeout(r,1100)); } }catch{ if(!items.length&&my===seq){ $('qres').textContent=t('fail'); return; } } if(my===seq) show(); } };
   q.oninput=()=>{clearTimeout(tm);tm=setTimeout(()=>run(false),350);};
   q.onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); clearTimeout(tm); run(true); } };
   $('qmore').onclick=()=>run(true);
@@ -1253,7 +1255,7 @@ $('modal').addEventListener('click',e=>{ if(e.target.id==='modal'&&LS.get('conse
   new ResizeObserver(()=>{ if(!dragging&&cur>4){ cur=off(); sh.style.transform=`translateY(${cur}px)`; placeFabs(); } }).observe(sh);
 })();
 document.querySelectorAll('.sndbtn').forEach(b=>b.onclick=sndToggle); sndUpdate(); applyLang(); renderCats(); renderQR(); $('speedo').onclick=()=>{ const v=!LS.get('spdWarn',true); LS.set('spdWarn',v); toast(v?t('spdOn'):t('spdOff'),2500); playClip(v?'speed_on':'speed_off',null,true); }; addEventListener('resize',placeCats); try{initMap();}catch(e){console.log("map init failed",e.message)} loadEvents(); setInterval(loadEvents,60000); consent();
-window.__S=S; window.__fixStepDirs=fixStepDirs; window.__clipFor=clipFor; window.__ttRoute=ttRoute; window.__prepRoute=prepRoute; window.__tollInfoT=tollInfo; window.__test={roadId,ttsAfter,roadClass,tollAt,eventClips,afterClips,playAfter,info,destSide,instruction,startNav,voiceLine,voiceKind,vpick,pointAt,camApply,prepRoute,onFix,fetchRoutes,fetchValhalla,decodeShape,vhRoute,planRoute,avoidAhead,openReroute,sendReport,offerAltMidTrip,speak,arSpoken,webSpeak,sndToggle,ttsNative,renderSummary,showCard,loadCongestion,congDelay,applyCongestion,rankRoutes,loadLiveTraffic,liveDelay,routeColored,corridorAt,anchorCandidates,planRoute,fetchTomTomRoutes,ttRoute,slimRoute,useTrip};
+window.__S=S; window.__fixStepDirs=fixStepDirs; window.__clipFor=clipFor; window.__ttRoute=ttRoute; window.__prepRoute=prepRoute; window.__tollInfoT=tollInfo; window.__test={openSearch,roadId,ttsAfter,roadClass,tollAt,eventClips,afterClips,playAfter,info,destSide,instruction,startNav,voiceLine,voiceKind,vpick,pointAt,camApply,prepRoute,onFix,fetchRoutes,fetchValhalla,decodeShape,vhRoute,planRoute,avoidAhead,openReroute,sendReport,offerAltMidTrip,speak,arSpoken,webSpeak,sndToggle,ttsNative,renderSummary,showCard,loadCongestion,congDelay,applyCongestion,rankRoutes,loadLiveTraffic,liveDelay,routeColored,corridorAt,anchorCandidates,planRoute,fetchTomTomRoutes,ttRoute,slimRoute,useTrip};
 
 new ResizeObserver(placeFabs).observe($('sheet')); addEventListener('resize',()=>{placeFabs();placeCats();}); placeFabs();
 
