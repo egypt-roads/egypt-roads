@@ -1,0 +1,95 @@
+PASS ar home every visible button/select receives its own tap (hit-test) 
+PASS ar home chip Fuel tap selects it + adds map layer {"sel":"[\"fuel\"]","pressed":"true","layer":true}
+PASS ar home Fuel places drawn on map (rendered features>0, needs live tiles) {"z":14,"n":10}
+PASS ar home chip Car repair tap 
+PASS ar home chip row scrolls by touch swipe scrollLeft 0->-130
+PASS ar home chip Clear selection 
+PASS ar home locate-me (WebView geolocation, permission granted) centres on fix [31.2357,30.0444]
+PASS ar home locate-me native-plugin stub: granted {"calls":["getCurrentPosition"],"me":[31.24,30.05],"toast":""}
+PASS ar home locate-me native-plugin stub: prompt-grant {"calls":["requestPermissions","getCurrentPosition"],"me":[31.24,30.05],"toast":""}
+PASS ar home locate-me native-plugin stub: denied {"calls":["open"],"me":null,"toast":""}
+PASS ar home locate-me native-plugin stub: services-off {"calls":["openLocationSettings"],"me":null,"toast":""}
+PASS ar home sound button toggles voice true->false
+PASS ar home car icon button opens its screen 
+PASS ar home trips (clock) button opens its screen 
+PASS ar home offline maps (download) button opens its screen 
+PASS ar home info button opens its screen 
+PASS ar home report button opens its screen 
+PASS ar home reports/closures flag button toggles undefined->none
+PASS ar home From/To fields (city picker) plan a route route=true
+PASS ar home route back arrow clears route 
+PASS ar home language button switches AR/EN ar->en
+PASS ar home no JS errors on page 
+PASS ar route every visible button/select receives its own tap (hit-test) 
+PASS ar route chip Fuel tap selects it + adds map layer {"sel":"[\"fuel\"]","pressed":"true","layer":true}
+PASS ar route Fuel places drawn on map (rendered features>0, needs live tiles) {"z":14,"n":10}
+PASS ar route chip Car repair tap 
+PASS ar route chip row scrolls by touch swipe scrollLeft 0->-132
+PASS ar route chip Clear selection 
+PASS ar route locate-me (WebView geolocation, permission granted) centres on fix [31.2357,30.0444]
+PASS ar route locate-me native-plugin stub: granted {"calls":["getCurrentPosition"],"me":[31.24,30.05],"toast":""}
+PASS ar route locate-me native-plugin stub: prompt-grant {"calls":["requestPermissions","getCurrentPosition"],"me":[31.24,30.05],"toast":""}
+PASS ar route locate-me native-plugin stub: denied {"calls":["open"],"me":null,"toast":""}
+PASS ar route locate-me native-plugin stub: services-off {"calls":["openLocationSettings"],"me":null,"toast":""}
+PASS ar route sound button toggles voice true->false
+PASS ar route car icon button opens its screen 
+PASS ar route trips (clock) button opens its screen 
+PASS ar route offline maps (download) button opens its screen 
+PASS ar route info button opens its screen 
+PASS ar route report button opens its screen 
+PASS ar route reports/closures flag button toggles undefined->none
+PASS ar route Start with GPS starts navigation (mock GPS fix) {"nav":true,"hud":true}
+PASS ar route Stop ends navigation 
+PASS ar route Trip simulation starts {"nav":true,"hud":true}
+PASS ar route chips tappable during navigation {"top":163,"vis":true} (hit-test run above is pre-nav)
+PASS ar route route cards present cards=0
+PASS ar route language button switches AR/EN ar->en
+PASS ar route no JS errors on page 
+PASS en home every visible button/select receives its own tap (hit-test) 
+PASS en home chip Fuel tap selects it + adds map layer {"sel":"[\"fuel\"]","pressed":"true","layer":true}
+PASS en home Fuel places drawn on map (rendered features>0, needs live tiles) {"z":14,"n":10}
+PASS en home chip Car repair tap 
+PASS en home chip row scrolls by touch swipe scrollLeft 0->126
+PASS en home chip Clear selection 
+PASS en home locate-me (WebView geolocation, permission granted) centres on fix [31.2357,30.0444]
+PASS en home locate-me native-plugin stub: granted {"calls":["getCurrentPosition"],"me":[31.24,30.05],"toast":""}
+PASS en home locate-me native-plugin stub: prompt-grant {"calls":["requestPermissions","getCurrentPosition"],"me":[31.24,30.05],"toast":""}
+PASS en home locate-me native-plugin stub: denied {"calls":["open"],"me":null,"toast":""}
+PASS en home locate-me native-plugin stub: services-off {"calls":["openLocationSettings"],"me":null,"toast":""}
+PASS en home sound button toggles voice true->false
+PASS en home car icon button opens its screen 
+PASS en home trips (clock) button opens its screen 
+PASS en home offline maps (download) button opens its screen 
+PASS en home info button opens its screen 
+PASS en home report button opens its screen 
+PASS en home reports/closures flag button toggles undefined->none
+PASS en home From/To fields (city picker) plan a route route=true
+PASS en home route back arrow clears route 
+PASS en home language button switches AR/EN en->ar
+PASS en home no JS errors on page 
+PASS en route every visible button/select receives its own tap (hit-test) 
+PASS en route chip Fuel tap selects it + adds map layer {"sel":"[\"fuel\"]","pressed":"true","layer":true}
+PASS en route Fuel places drawn on map (rendered features>0, needs live tiles) {"z":14,"n":10}
+PASS en route chip Car repair tap 
+PASS en route chip row scrolls by touch swipe scrollLeft 0->132
+PASS en route chip Clear selection 
+PASS en route locate-me (WebView geolocation, permission granted) centres on fix [31.2357,30.0444]
+PASS en route locate-me native-plugin stub: granted {"calls":["getCurrentPosition"],"me":[31.24,30.05],"toast":""}
+PASS en route locate-me native-plugin stub: prompt-grant {"calls":["requestPermissions","getCurrentPosition"],"me":[31.24,30.05],"toast":""}
+PASS en route locate-me native-plugin stub: denied {"calls":["open"],"me":null,"toast":""}
+PASS en route locate-me native-plugin stub: services-off {"calls":["openLocationSettings"],"me":null,"toast":""}
+PASS en route sound button toggles voice true->false
+PASS en route car icon button opens its screen 
+PASS en route trips (clock) button opens its screen 
+PASS en route offline maps (download) button opens its screen 
+PASS en route info button opens its screen 
+PASS en route report button opens its screen 
+PASS en route reports/closures flag button toggles undefined->none
+PASS en route Start with GPS starts navigation (mock GPS fix) {"nav":true,"hud":true}
+PASS en route Stop ends navigation 
+PASS en route Trip simulation starts {"nav":true,"hud":true}
+PASS en route chips tappable during navigation {"top":185,"vis":true} (hit-test run above is pre-nav)
+PASS en route route cards present cards=0
+PASS en route language button switches AR/EN en->ar
+PASS en route no JS errors on page 
+TOTAL 94 FAIL 0

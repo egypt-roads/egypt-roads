@@ -231,7 +231,8 @@ function tollInfo(r){ if(!TOLLS||!r||!r.geometry) return null; if(r._tollInfo) r
     const cx=Math.floor(pt[0]/0.01), cy=Math.floor(pt[1]/0.01); let hit=null;
     for(let dx=-1;dx<=1&&hit==null;dx++) for(let dy=-1;dy<=1&&hit==null;dy++){ const a=TOLLGRID.get((cx+dx)+','+(cy+dy)); if(!a) continue; for(const [wi,si] of a){ const w=TOLLS.ways[wi][1]; if(projSeg(pt,w[si],w[si+1]).d<=25){ hit=wi; break; } } }
     if(hit!=null){ onM+=40; const nm=TOLLS.ways[hit][0]; if(nm) names.set(nm,(names.get(nm)||0)+40); } }
-  r._tollInfo={on:onM>=400, meters:onM, names:[...names.entries()].sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0])}; return r._tollInfo; }
+  const GOODTOLL=/الدائري|صحراوي|صحراوى|محور|بنها الحر|السويس|السخنه|السخنة|العلمين|الاسكندرية|الإسكندرية|الاسماعيل|بورسعيد|شرم الشيخ|الفيوم|Ring Road|Desert Road|Expressway|Autostrad/i, BADTOLL=/طيار|الكابتن|الإقلاع|الاقلاع|مطار|الشهيد|captain|airport|takeoff/i;
+  r._tollInfo={on:onM>=400, meters:onM, names:[...names.entries()].filter(x=>x[1]>=400&&GOODTOLL.test(x[0])&&!BADTOLL.test(x[0])).sort((a,b)=>b[1]-a[1]).slice(0,1).map(x=>x[0])}; return r._tollInfo; }
 const ZOOM1=17.7, ZOOM2=18.7; // staged decision-point zoom (was 17.2 / 18)
 const TOLL_RE=/صحراوي|الدائري الإقليمي|الدائري الاقليمي|القاهرة,\s*السويس|القاهرة - السويس|السخنة|الزعفرانة|العلمين/;
 const AGRI_RE=/زراع/;
