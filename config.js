@@ -9,8 +9,8 @@ window.APP_CONFIG = {
   ROUTER2_URL: "https://valhalla1.openstreetmap.de", // public Valhalla demo: fallback engine when OSRM returns <3 routes; review use only
   GEOCODER_URL: "https://photon.komoot.io",         // public Photon geocoder: review use only, production needs its own or a paid provider
   NOMINATIM_URL: "https://nominatim.openstreetmap.org", // public Nominatim: review use only, max 1 request/second, no search-as-you-type
-  STYLE_URL: "https://tiles.openfreemap.org/styles/liberty",
+  STYLE_URL: "https://tiles.openfreemap.org/styles/positron",
   PRIVACY_URL: "https://example.com/privacy",        // replaced when hosting exists
   VERSION: "0.1-review",
-  APP_VER: "1.1.60"
+  APP_VER: "1.1.61"
 };

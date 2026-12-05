@@ -58,11 +58,16 @@ function initMap(){
   map.on('error',e=>{ if(!mapReady) console.log('map error',e&&e.error&&e.error.message); });
   map.addControl(new maplibregl.NavigationControl({showCompass:false}),'bottom-right');
   map.on('load',()=>{
-    mapReady=true; setMapLabels();
+    mapReady=true; setMapLabels(); try{ if(window.Look) Look.init(map); }catch{}
     map.addSource('route-alt',{type:'geojson',data:empty()}); map.addSource('route',{type:'geojson',data:empty()});
-    map.addLayer({id:'route-alt',type:'line',source:'route-alt',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#7d8f8c','line-width':6,'line-opacity':.7}});
-    map.addLayer({id:'route-casing',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#07463b','line-width':11}});
-    map.addLayer({id:'route',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['coalesce',['get','color'],'#19b394'],'line-width':7}});
+    map.addLayer({id:'route-alt',type:'line',source:'route-alt',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#7d8f8c','line-width':['interpolate',['linear'],['zoom'],8,3,12,5,15,8,17,12,19,18],'line-opacity':.7}});
+    // v1.1.61: thicker route line (zoom-scaled), white casing inside a thin dark outline, white direction arrows along the line
+    map.addLayer({id:'route-outline',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#07463b','line-width':['interpolate',['linear'],['zoom'],8,8,12,13,15,20,17,28,19,40]}});
+    map.addLayer({id:'route-casing',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ffffff','line-width':['interpolate',['linear'],['zoom'],8,6,12,10,15,16,17,23,19,33]}});
+    map.addLayer({id:'route',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['coalesce',['get','color'],'#19b394'],'line-width':['interpolate',['linear'],['zoom'],8,4,12,7,15,11,17,17,19,25]}});
+    try{ const cv=document.createElement('canvas'); cv.width=cv.height=48; const cx=cv.getContext('2d'); cx.fillStyle='#fff'; cx.strokeStyle='rgba(7,70,59,.55)'; cx.lineWidth=3; cx.lineJoin='round'; cx.beginPath(); cx.moveTo(10,10); cx.lineTo(38,24); cx.lineTo(10,38); cx.lineTo(18,24); cx.closePath(); cx.stroke(); cx.fill();
+      map.addImage('route-arrow',cx.getImageData(0,0,48,48));
+      map.addLayer({id:'route-arrows',type:'symbol',source:'route',minzoom:11,layout:{'symbol-placement':'line','symbol-spacing':['interpolate',['linear'],['zoom'],11,70,17,110],'icon-image':'route-arrow','icon-size':['interpolate',['linear'],['zoom'],11,0.35,15,0.5,18,0.75],'icon-allow-overlap':true,'icon-ignore-placement':true,'icon-pitch-alignment':'map'}}); }catch(e){ console.warn('route arrows',e); }
     try{ const LP=window.LOCAL_PLACES||[]; map.addSource('lplaces',{type:'geojson',data:{type:'FeatureCollection',features:LP.map(p=>({type:'Feature',properties:{ar:p.ar,en:p.en},geometry:{type:'Point',coordinates:[p.lon,p.lat]}}))}});
       map.addLayer({id:'lplaces-lbl',type:'symbol',source:'lplaces',minzoom:10,layout:{'text-field':lang==='ar'?['get','ar']:['get','en'],'text-font':['Noto Sans Regular'],'text-size':13,'text-anchor':'center','text-allow-overlap':false},paint:{'text-color':'#333','text-halo-color':'#fff','text-halo-width':1.6}});
       const hide=LP.flatMap(p=>p.hide||[]); if(hide.length) for(const l of map.getStyle().layers){ if(l.type==='symbol'&&l['source-layer']==='place'){ try{ map.setFilter(l.id,['all',l.filter||['has','name'],['!',['in',['get','name'],['literal',hide]]]]); }catch{} } } }catch(e){ console.warn('lplaces',e); }
@@ -1229,6 +1234,8 @@ $('locBtn').onclick=async()=>{
   }catch(e){ if(/not enabled/i.test(e&&(e.message||e.code)||'')){ openLocSettings(); return; } } }
   const p=await locate(); if(p&&mapReady) map.easeTo({center:p,zoom:14});
 };
+if($('lookBtn')) $('lookBtn').onclick=()=>{ if(!window.Look||!mapReady) return; const v=Look.cycle(); const ar=lang==='ar'; $('lookBtn').textContent=v==='night'?'🌙':v==='day'?'☀️':'🌓'; toast(ar?({auto:'الخريطة: تلقائي حسب الوقت',day:'الخريطة: نهاري',night:'الخريطة: ليلي'})[v]:({auto:'Map: auto by time',day:'Map: day',night:'Map: night'})[v]); };
+if($('lookBtn')&&window.Look) $('lookBtn').textContent={night:'🌙',day:'☀️',auto:'🌓'}[Look.mode()];
 $('layerBtn').onclick=()=>{ if(!mapReady) return; const vis=map.getLayoutProperty('ev-dot','visibility')!=='none'; for(const l of ['ev-dot','ev-area']) map.setLayoutProperty(l,'visibility',vis?'none':'visible'); toast(vis?(lang==='ar'?'تم إخفاء البلاغات':'Reports hidden'):(lang==='ar'?'تم إظهار البلاغات':'Reports shown')); };
 document.querySelectorAll('#simctl [data-sp]').forEach(b=>b.onclick=()=>{ if(S.nav) S.nav.mult=+b.dataset.sp; document.querySelectorAll('#simctl [data-sp]').forEach(x=>x.classList.toggle('on',x===b)); });
 $('modal').addEventListener('click',e=>{ if(e.target.id==='modal'&&LS.get('consent',false)) $('modal').hidden=true; });

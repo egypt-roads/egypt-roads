@@ -10,7 +10,7 @@ button,select{font:inherit}
 .field select{flex:1;border:0;background:transparent;padding:8px 2px;color:var(--ink);font-weight:600;min-width:0}
 .dot{width:12px;height:12px;border-radius:50%;flex:none;border:3px solid #fff;box-shadow:0 0 0 2px currentColor}
 .dot.a{color:var(--teal)}.dot.b{color:var(--red)}
-#topbtns{display:flex;flex-direction:column;gap:8px}
+#topbtns{display:grid;grid-template-columns:repeat(2,44px);gap:8px;align-content:start}
 .chip{width:44px;height:44px;border-radius:50%;border:0;background:var(--card);box-shadow:0 6px 22px #0003;font-weight:700;color:var(--teal)}
 .tag{position:absolute;top:calc(env(safe-area-inset-top) + 112px);left:50%;transform:translateX(-50%);z-index:4;background:#fff3cdee;color:#6b4a00;border:1px solid #e8c766;border-radius:99px;padding:4px 12px;font-size:12px;font-weight:700;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
 #hud{position:absolute;top:calc(env(safe-area-inset-top) + 8px);left:8px;right:8px;z-index:8;border-radius:var(--r);overflow:hidden;box-shadow:0 8px 28px #0005;background:linear-gradient(135deg,#0b6b5a,#0a4f45);color:#fff}
@@ -79,7 +79,7 @@ body.nav #sheet{max-height:none;padding-top:8px}
 body.nav #sheet #summary,body.nav #steps,body.nav #safety{display:none}
 [hidden]{display:none!important}
 
-#cats{position:absolute;inset-inline-start:68px;inset-inline-end:64px;z-index:4;display:flex;gap:6px;overflow-x:auto;padding:2px 0;scrollbar-width:none}#cats::-webkit-scrollbar{display:none}
+#cats{position:absolute;inset-inline-start:68px;inset-inline-end:106px;z-index:4;display:flex;gap:6px;overflow-x:auto;padding:2px 0;scrollbar-width:none}#cats::-webkit-scrollbar{display:none}
 .cat{flex:0 0 auto;border:1px solid #0002;background:#fffffff2;border-radius:99px;padding:7px 12px;font-size:14px;font-weight:600;box-shadow:0 2px 8px #0002;white-space:nowrap}.cat.on{box-shadow:0 0 0 3px #fff,0 3px 10px #0004;font-weight:800}.cat.list{background:#222;color:#fff}
 
 #speedo{position:absolute;inset-inline-end:10px;bottom:calc(46vh + 14px);z-index:7;display:flex;gap:8px;align-items:center;background:#fffffff2;border-radius:18px;padding:6px 10px;box-shadow:0 4px 14px #0003}
@@ -111,7 +111,7 @@ body.pinning #sheet,body.pinning #fabs,body.pinning #cats,body.pinning #speedo,b
 #backRouteBtn{flex:0 0 auto;width:46px;height:46px;border-radius:50%;border:0;background:var(--card);box-shadow:0 6px 22px #0003;font-size:26px;font-weight:800;line-height:1;color:var(--ink);padding:0 0 3px}
 :dir(rtl) #backRouteBtn{transform:scaleX(-1)}
 body.nav #backRouteBtn{display:none}
-#cats{max-width:calc(100% - 132px)}
+#cats{max-width:calc(100% - 174px)}
 
 #splash{position:fixed;inset:0;z-index:9999;background:linear-gradient(135deg,#0b6b5a,#0a4f45);color:#fff;display:grid;place-items:center;text-align:center;transition:opacity .5s}
 #splash.hide{opacity:0;pointer-events:none}
