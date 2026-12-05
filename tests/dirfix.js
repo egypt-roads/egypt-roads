@@ -21,7 +21,7 @@ const res=await p.evaluate(async(rt)=>{
   const hud=[]; const t0=Date.now();
   while(Date.now()-t0<60000&&S.nav){ const idx=n.stepIdx; hud.push({i:idx,instr:document.getElementById('hudInstr').textContent,ic:document.getElementById('hudIcon').textContent}); if(idx>=18) break; await new Promise(r2=>setTimeout(r2,300)); }
   await new Promise(r2=>setTimeout(r2,2500));
-  return {rawMod18:rawMod[18],mod18:st[18].maneuver.modifier,lineRaw,lineFix,fixes,said:window.__said.slice(),hud:hud.slice(-3),geo18:st[18]._geoTurn};
+  return {rawMod18:rawMod[18],mod18:st[18].maneuver.modifier,lineRaw,lineFix,fixes,said:window.__said.slice(),clips:window.__clipLog.slice(),hud:hud.slice(-3),geo18:st[18]._geoTurn};
 },tt);
 console.log(JSON.stringify(res,null,1));
 const ok=[];const a=(n,c)=>{ok.push(c);console.log(c?'PASS':'FAIL',n)};
@@ -30,7 +30,7 @@ a('after check: step 18 modifier is RIGHT',/right/.test(res.mod18));
 a('voice line for step 18 says right, not left',/يمين/.test(res.lineFix)&&!/شمال/.test(res.lineFix));
 a('only genuinely contradicted steps were changed (<=3)',res.fixes.length<=3);
 const nd=x=>x.replace(/[\u064B-\u0652]/g,'');const said18=res.said.map(nd).filter(x=>/يمين|شمال/.test(x));
-a('simulated drive: spoken fork lines exist and none says left',said18.length>0&&!said18.some(x=>/شمال/.test(x)));
+a('simulated drive: fork voice is a RIGHT-side clip (no left clip played)',res.clips.some(x=>/right/.test(x))&&!res.clips.some(x=>/left/.test(x)),res.clips.join(','));
 a('no JS errors',errs.length===0);
 console.log('ERRS',errs.slice(0,3));
 await b.close();process.exit(ok.every(Boolean)?0:1);})().catch(e=>{console.error('CRASH',e);process.exit(2)});

@@ -8,7 +8,7 @@ const p=await b.newPage();const errs=[];p.on('pageerror',e=>errs.push(e.message)
 await p.setViewport({width:412,height:900});
 await p.evaluateOnNewDocument(()=>{
   localStorage.setItem('consent','true');localStorage.setItem('lang',JSON.stringify('ar'));
-  window.__spoken=[];
+  window.__spoken=[]; HTMLMediaElement.prototype.play=function(){return Promise.reject(new Error('test: clips off, check fallback text'))};
   const grab=()=>{ try{ if(window.speechSynthesis){ window.speechSynthesis.speak=u=>{ window.__spoken.push(String(u.text)); }; window.speechSynthesis.cancel=()=>{}; } }catch(e){} };
   grab();
 });
@@ -88,9 +88,8 @@ a('cadence order is A then B then C',order.join('')==='ABC');
 const actsAR=['يمين','شمال','خش يمين','خش شمال','ميل يمين','ميل شمال','ليف يمين','ليف شمال','يو تيرن','الدوار','النزلة','الطلعة','ادخل','التفرعة','على طول','توصل'];
 a('departure line spoken at nav start',lines.length>0&&/يلا بينا|يلا/.test(lines[0]));
 a('A line: carries a distance + an action',lines.length>1&&/\d/.test(lines[1])&&actsAR.some(x=>lines[1].includes(x)));
-a('B line: short get-ready naming the action',lines.length>2&&actsAR.some(x=>lines[2].includes(x))&&lines[2].length<70);
-a('C line: imperative command',lines.length>3&&/(خش|كمّل|ليف|اعمل|ادخل|انزل|اطلع|ميل|خد|وصلت)/.test(lines[3])&&lines[3].length<80);
-a('no repeated identical line in a maneuver speech',new Set(lines.slice(1,4)).size===lines.slice(1,4).length);
+a('v1.1.51: stage B is silent when a clip exists (A + C only), C is the imperative',lines.length>=3&&/(خش|كمّل|ليف|اعمل|ادخل|انزل|اطلع|ميل|خد|وصلت)/.test(lines[2])&&lines[2].length<80);
+a('no repeated identical line in a maneuver speech',new Set(lines.slice(1,3)).size===lines.slice(1,3).length);
 
 console.log(JSON.stringify(A));
 console.log('ALL PASS:',A.every(x=>x[1]));
