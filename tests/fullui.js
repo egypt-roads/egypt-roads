@@ -65,6 +65,7 @@ for(const lang of ['ar','en']){
   if(st==='home'){ // From/To selects
     for(const [i,ci] of [[1,0],[2,4]]){r=await tap('#plan .field:nth-child('+i+')');r=await tap('[data-ci="'+ci+'"]');r=await tap('#pok');await sleep(1500);}
     await sleep(3500);const rt=await p.evaluate(()=>!!window.__S.route);R('From/To fields (city picker) plan a route',rt,'route='+rt);
+    await closeModal();await sleep(300); // offerAlt closure-on-route modal may legitimately appear (live/static closure data); dismiss like a user
     r=await tap('#backRouteBtn');R('route back arrow clears route',!r.err&&!(await p.evaluate(()=>window.__S.route)),r.err||'');
   } else {
     r=await tap('#goBtn');await sleep(2000);let nv=await p.evaluate(()=>({nav:!!window.__S.nav,sim:window.__S.nav&&window.__S.nav.sim,hud:!document.getElementById('hud').hidden}));
