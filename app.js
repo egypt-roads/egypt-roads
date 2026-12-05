@@ -177,6 +177,7 @@ function ttRoute(rt){
     else if(g.instructionType==='TURN'&&/BEAR_/.test(g.maneuver||'')&&m2&&!/slight/.test(m2)) m2='slight '+(/right/.test(m2)?'right':'left');
     else if(g.instructionType==='TURN'&&g.junctionType==='ROUNDABOUT') type='roundabout';
     const man={type,modifier:m2,location:[g.point.longitude,g.point.latitude]};
+    if((g.instructionType==='TURN'||g.instructionType==='ROAD_CHANGE')&&(/TAKE_EXIT|ENTER_MOTORWAY|EXIT_MOTORWAY|KEEP_|MOTORWAY/.test(g.maneuver||'')||g.junctionType==='BIFURCATION')) man.ramp=true; // ramp flag: used only by the camera zoom
     if(g.roundaboutExitNumber!=null) man.exit=g.roundaboutExitNumber;
     if(type==='arrive'){ const mm=/ARRIVE_(LEFT|RIGHT)/.exec(g.maneuver||''); if(mm) man.destSide=mm[1].toLowerCase(); }
     steps.push({distance:Math.max(0,(next?next.routeOffsetInMeters:sum.lengthInMeters||0)-(g.routeOffsetInMeters||0)),
@@ -745,6 +746,27 @@ function voiceLine(stage,step,toMan,name){
   return line; }
 // camera apply that cannot silently drop: sim uses jumpTo (deterministic); GPS uses easeTo with a watchdog
 // that forces the target if the animation did not materialize (observed: some devices never apply pitch/zoom).
+
+// v1.1.60: camera zoom. Approach = staged zoom (ZOOM1/ZOOM2, speed-aware). Ramp-type maneuvers (entry, exit, fork, merge, bridge ramp)
+// add a very close stage RAMPZ, distance-based (RAMP_PRE m before), held through the maneuver and RAMP_POST m after, then eased back.
+const RAMPZ=19.4, RAMP_PRE=70, RAMP_POST=150, ZOUT_STEP=0.5;
+const RAMP_KINDS=['exit','onramp','merge','fork_left','fork_right'];
+function isRampStep(st){ if(!st) return false; const m=st.maneuver||{}; if(m.ramp) return true; let k=''; try{ k=voiceKind(st); }catch{}
+  if(RAMP_KINDS.includes(k)) return true; return !/^(depart|arrive|continue|new name|notification)$/.test(m.type||'')&&/كوبري|كبري|طلع|flyover|bridge|ramp/i.test(st.name||''); }
+function zoomFor(n,nstep,toMan,along,vEff,dpTy,tMan){
+  if(!dpTy&&nstep&&nstep.maneuver&&nstep.maneuver.ramp&&nstep.maneuver.type!=='arrive'&&nstep.maneuver.type!=='depart') dpTy=true; // entry onto a motorway arrives as a 'new name' step: still a decision point for the camera
+  let camZ=16.5;
+  if(dpTy&&(tMan<=16||toMan<=300)) camZ=ZOOM1;
+  if(dpTy&&(tMan<=6.5||toMan<=120)) camZ=ZOOM2;
+  // hysteresis: keep the current zoom stage until clearly outside its window (no flip-flop at the boundary)
+  if(n._zLvl&&dpTy){ if(n._zLvl===ZOOM2&&(tMan<=10||toMan<=180)) camZ=Math.max(camZ,ZOOM2); else if(n._zLvl===ZOOM1&&(tMan<=24||toMan<=440)) camZ=Math.max(camZ,ZOOM1); }
+  n._zLvl=(camZ===ZOOM1||camZ===ZOOM2)?camZ:null;
+  // ramp stage: close zoom from RAMP_PRE m before the ramp-type maneuver, kept RAMP_POST m after it
+  if(dpTy&&isRampStep(nstep)&&toMan<=RAMP_PRE){ camZ=RAMPZ; n._rampEnd=(nstep._at||0)+RAMP_POST; }
+  else if(n._rampEnd!=null){ if(along<=n._rampEnd) camZ=Math.max(camZ,RAMPZ); else n._rampEnd=null; }
+  // ease back out gradually instead of snapping
+  if(n._lastZ!=null&&camZ<n._lastZ) camZ=Math.max(camZ,n._lastZ-ZOUT_STEP);
+  n._lastZ=camZ; return camZ; }
 function camApply(o,sim){
   try{
     camApply._t=o;
@@ -777,12 +799,7 @@ function onFix(pos,speed,sim){
   const dpTy=!/^(depart|arrive|continue|new name|notification)$/.test(nstep.maneuver.type);
   const vEff=Math.max(2,(n.speed||13)*(sim?(n.mult||1):1));
   const tMan=toMan/vEff;
-  let camZ=16.5;
-  if(dpTy&&(tMan<=16||toMan<=300)) camZ=ZOOM1;
-  if(dpTy&&(tMan<=6.5||toMan<=120)) camZ=ZOOM2;
-  // hysteresis: keep the current zoom stage until clearly outside its window (no flip-flop at the boundary)
-  if(n._zLvl&&dpTy){ if(n._zLvl===ZOOM2&&(tMan<=10||toMan<=180)) camZ=Math.max(camZ,ZOOM2); else if(n._zLvl===ZOOM1&&(tMan<=24||toMan<=440)) camZ=Math.max(camZ,ZOOM1); }
-  n._zLvl=camZ>16.5?camZ:null; n.camZ=camZ;
+  const camZ=zoomFor(n,nstep,toMan,along,vEff,dpTy,tMan); n.camZ=camZ;
   const brg=prevFix?bearing(prevFix,pos):bearing(...[pos,pointAt(r,Math.min(r._len,n.along+30))]);
   if(sim||prevFix) camApply({center:pos,bearing:brg,zoom:camZ,pitch:55},sim);
   const ins=instruction(nstep,r._steps[next-1]);
@@ -1260,7 +1277,7 @@ $('modal').addEventListener('click',e=>{ if(e.target.id==='modal'&&LS.get('conse
   new ResizeObserver(()=>{ if(!dragging&&cur>4){ cur=off(); sh.style.transform=`translateY(${cur}px)`; placeFabs(); } }).observe(sh);
 })();
 document.querySelectorAll('.sndbtn').forEach(b=>b.onclick=sndToggle); sndUpdate(); applyLang(); renderCats(); renderQR(); $('speedo').onclick=()=>{ const v=!LS.get('spdWarn',true); LS.set('spdWarn',v); toast(v?t('spdOn'):t('spdOff'),2500); playClip(v?'speed_on':'speed_off',null,true); }; addEventListener('resize',placeCats); try{initMap();}catch(e){console.log("map init failed",e.message)} loadEvents(); setInterval(loadEvents,60000); consent();
-window.__S=S; window.__fixStepDirs=fixStepDirs; window.__clipFor=clipFor; window.__ttRoute=ttRoute; window.__prepRoute=prepRoute; window.__tollInfoT=tollInfo; window.__test={openSearch,roadId,ttsAfter,roadClass,tollAt,eventClips,afterClips,playAfter,info,destSide,instruction,startNav,voiceLine,voiceKind,vpick,pointAt,camApply,prepRoute,onFix,fetchRoutes,fetchValhalla,decodeShape,vhRoute,planRoute,avoidAhead,openReroute,sendReport,offerAltMidTrip,speak,arSpoken,webSpeak,sndToggle,ttsNative,renderSummary,showCard,loadCongestion,congDelay,applyCongestion,rankRoutes,loadLiveTraffic,liveDelay,routeColored,corridorAt,anchorCandidates,planRoute,fetchTomTomRoutes,ttRoute,slimRoute,useTrip};
+window.__S=S; window.__fixStepDirs=fixStepDirs; window.__clipFor=clipFor; window.__ttRoute=ttRoute; window.__prepRoute=prepRoute; window.__tollInfoT=tollInfo; window.__test={zoomFor,isRampStep,openSearch,roadId,ttsAfter,roadClass,tollAt,eventClips,afterClips,playAfter,info,destSide,instruction,startNav,voiceLine,voiceKind,vpick,pointAt,camApply,prepRoute,onFix,fetchRoutes,fetchValhalla,decodeShape,vhRoute,planRoute,avoidAhead,openReroute,sendReport,offerAltMidTrip,speak,arSpoken,webSpeak,sndToggle,ttsNative,renderSummary,showCard,loadCongestion,congDelay,applyCongestion,rankRoutes,loadLiveTraffic,liveDelay,routeColored,corridorAt,anchorCandidates,planRoute,fetchTomTomRoutes,ttRoute,slimRoute,useTrip};
 
 new ResizeObserver(placeFabs).observe($('sheet')); addEventListener('resize',()=>{placeFabs();placeCats();}); placeFabs();
 
