@@ -170,6 +170,8 @@ function ttRoute(rt){
     else if(g.instructionType==='DIRECTION_INFO'){ type='new name'; m2='straight'; }
     else if(g.instructionType==='ROAD_CHANGE'){ type='new name'; }
     else if(g.instructionType==='TURN'&&g.junctionType==='BIFURCATION') type='fork';
+    else if(g.instructionType==='TURN'&&/TAKE_EXIT/.test(g.maneuver||'')) type='off ramp'; // v1.1.51: was a plain 'turn right' (voice: "خش يمين") on a straight road
+    else if(g.instructionType==='TURN'&&/BEAR_/.test(g.maneuver||'')&&m2&&!/slight/.test(m2)) m2='slight '+(/right/.test(m2)?'right':'left');
     else if(g.instructionType==='TURN'&&g.junctionType==='ROUNDABOUT') type='roundabout';
     const man={type,modifier:m2,location:[g.point.longitude,g.point.latitude]};
     if(g.roundaboutExitNumber!=null) man.exit=g.roundaboutExitNumber;
@@ -215,6 +217,7 @@ function fixStepDirs(r,g,cum,steps){
     if(bd>150) return; from=bi; const along=cum[bi]; if(along<30||along>r._len-30) return;
     const b0=bearing(ptAt(along-40),ptAt(along)), b1=bearing(ptAt(along),ptAt(along+60));
     const d=((b1-b0+540)%360)-180; s._geoTurn=Math.round(d);
+    if(/^(turn|end of road|new name|continue)$/.test(m.type)&&!/slight/.test(mod)&&Math.abs(d)<15){ s._dirFix={was:mod,now:'straight',deg:Math.round(d)}; m.modifier='straight'; fixed++; return; } // label says a real turn but the drawn route is straight (<15 deg over 100 m): no turn prompt
     if(Math.abs(d)>=12&&Math.sign(d)!==lab){ const A=Math.abs(d); const side=d>0?'right':'left'; const nm=A<30?'slight '+side:A<140?side:'sharp '+side; s._dirFix={was:mod,now:nm,deg:Math.round(d)}; m.modifier=nm; fixed++; } });
   r._dirFixed=fixed;
 }
