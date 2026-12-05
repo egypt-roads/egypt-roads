@@ -19,8 +19,12 @@ a('unknown Arabic name: lead clip then phone TTS "على شارع طه حسين"
 await sleep(3000);
 let r3=await run({3:'Some English Street'}); console.log(JSON.stringify(r3));
 a('unknown English name: no phone TTS (lead clip only)',r3.said.length===0);
-const m=await p.evaluate(()=>({a:roadMatch('طريق القاهرة, اسيوط الصحراوى الغربى'),b:roadMatch('طريق القاهرة, اسيوط الصحراوى'),c:roadMatch('El Dorry'),d:roadMatch('The Ring Road'),e:roadMatch('طريق القاهرة, اسيوط الزراعى الجانبى'),f:roadMatch('طريق شرم الشيخ, دهب')}));
+await sleep(3000);
+let r4=await run({3:'The Ring Road',2:'Some Street'}); console.log(JSON.stringify(r4.log));
+a('sim: English "The Ring Road" step plays road_ring_cairo after the lead clip, no phone TTS',r4.log.includes('road_ring_cairo')&&r4.said.length===0);
+const m=await p.evaluate(()=>({a:roadMatch('طريق القاهرة, اسيوط الصحراوى الغربى'),b:roadMatch('طريق القاهرة, اسيوط الصحراوى'),c:roadMatch('El Dorry'),d:roadMatch('The Ring Road'),d2:roadMatch('Regional Ring Road'),d3:roadMatch('Ring Road'),e:roadMatch('طريق القاهرة, اسيوط الزراعى الجانبى'),f:roadMatch('طريق شرم الشيخ, دهب'),g1:roadMatch('Middle Ring Road'),g2:roadMatch('Middle Ring'),g3:roadMatch('Regional Ring'),g4:roadMatch('The Regional Ring Road'),g5:roadMatch('Regional Ring Road Side')}));
 console.log(JSON.stringify(m));
-a('matcher: west vs desert distinct, El Dorry ok, ambiguous Ring Road none, side road none, Sharm-Dahab none',m.a==='cairo_assiut_west'&&m.b==='cairo_assiut_desert'&&m.c==='ring_cairo'&&m.d===null&&m.e===null&&m.f===null);
+a('matcher: west vs desert distinct, El Dorry ok, Ring Road -> ring_cairo, Regional Ring Road stays regional, side road none, Sharm-Dahab none',m.a==='cairo_assiut_west'&&m.b==='cairo_assiut_desert'&&m.c==='ring_cairo'&&m.d==='ring_cairo'&&m.d3==='ring_cairo'&&m.d2==='ring_regional'&&m.e===null&&m.f===null);
+a('English rings: Middle Ring (Road) -> ring_middle, Regional Ring (Road) -> ring_regional, side variant none',m.g1==='ring_middle'&&m.g2==='ring_middle'&&m.g3==='ring_regional'&&m.g4==='ring_regional'&&m.g5===null,JSON.stringify(m));
 a('no JS errors',errs.length===0,errs.join('|'));
 await b.close();process.exit(out.every(Boolean)?0:1)})().catch(e=>{console.error('CRASH',e);process.exit(2)});
