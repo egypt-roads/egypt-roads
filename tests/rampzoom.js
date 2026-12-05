@@ -1,46 +1,31 @@
-const pp=require('puppeteer-core');
-const lang=process.argv[2]||'ar';
-(async()=>{const b=await pp.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--enable-webgl']});
-const p=await b.newPage();await p.setViewport({width:360,height:800});const errs=[];
-p.on('pageerror',e=>errs.push(e.message));const netErrs=[];p.on('console',m=>{if(m.type()==='error'){const u=(m.location()&&m.location().url)||'';if(m.text().startsWith('Failed to load resource')&&u&&!u.includes('localhost'))netErrs.push(u.slice(0,120));else errs.push(m.text());}});
-await p.evaluateOnNewDocument((L)=>{localStorage.setItem('consent','true');localStorage.setItem('lang',JSON.stringify(L));},lang);
-await p.setRequestInterception(true);
-const coords=[];for(let i=0;i<=12;i++)coords.push([31.24,30.04+i*(0.0261/12)]);
-const route={code:'Ok',waypoints:[{name:'',location:[31.24,30.04]},{name:'',location:[31.24,30.0661]}],routes:[{distance:3000,duration:240,weight:240,weight_name:'routability',geometry:{type:'LineString',coordinates:coords},legs:[{distance:3000,duration:240,summary:'',steps:[
- {distance:1000,duration:80,name:'شارع التسعين',mode:'driving',maneuver:{type:'depart',location:[31.24,30.04]},intersections:[],geometry:{type:'LineString',coordinates:coords.slice(0,5)}},
- {distance:500,duration:40,name:'كوبري التجمع',mode:'driving',maneuver:{type:'fork',modifier:'slight right',location:[31.24,30.049]},intersections:[],geometry:{type:'LineString',coordinates:coords.slice(4,7)}},
- {distance:1400,duration:112,name:'محور المشير',mode:'driving',maneuver:{type:'new name',modifier:'straight',location:[31.24,30.0535]},intersections:[],geometry:{type:'LineString',coordinates:coords.slice(6,11)}},
- {distance:100,duration:8,name:'',mode:'driving',maneuver:{type:'arrive',location:[31.24,30.0661]},intersections:[],geometry:{type:'LineString',coordinates:coords.slice(11)}}
-]}]}]};
-p.on('request',r=>{const u=r.url();if(u.includes('/route/v1/driving/')){r.respond({status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify(route)});}else r.continue();});
-await p.goto('http://localhost:8123/index.html',{waitUntil:'domcontentloaded',timeout:60000});
-await p.waitForFunction(()=>window.__S&&window.__test&&window.__map,{timeout:40000});
-await new Promise(r=>setTimeout(r,1500));
-// plan via city picker (route response is intercepted); retry until both endpoints stick
-for(let att=0;att<4;att++){
-  await p.evaluate(()=>document.querySelectorAll('#plan .field')[0].click());await new Promise(r=>setTimeout(r,700));
-  await p.evaluate(()=>{const b=document.querySelector('#pbody [data-ci="2"]'); if(b) b.click();});await new Promise(r=>setTimeout(r,400));
-  await p.evaluate(()=>{const b=document.getElementById('pok'); if(b) b.click();});await new Promise(r=>setTimeout(r,900));
-  await p.evaluate(()=>document.querySelectorAll('#plan .field')[1].click());await new Promise(r=>setTimeout(r,700));
-  await p.evaluate(()=>{const b=document.querySelector('#pbody [data-ci="4"]'); if(b) b.click();});await new Promise(r=>setTimeout(r,400));
-  await p.evaluate(()=>{const b=document.getElementById('pok'); if(b) b.click();});await new Promise(r=>setTimeout(r,2500));
-  if(await p.evaluate(()=>!!window.__S.route)) break;
+// rampzoom.js (v1.1.60): replays the saved TomTom routes through the real zoomFor() and prints zoom per distance around ramp-type steps.
+const pp=require('puppeteer-core'),fs=require('fs');const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{const b=await pp.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader']});
+const p=await b.newPage();const errs=[];p.on('pageerror',e=>errs.push(e.message));await p.setViewport({width:360,height:800});
+await p.evaluateOnNewDocument(()=>{localStorage.setItem('consent','true');localStorage.setItem('lang','"ar"');});
+await p.goto('http://localhost:8123/index.html',{waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.__ttRoute&&window.__test&&window.__test.zoomFor,{timeout:40000});await sleep(2000);
+const out=[];const a=(n,c,x)=>{out.push(!!c);console.log(c?'PASS':'FAIL',n,x||'')};
+const OFFS=[-400,-300,-200,-120,-80,-60,-30,0,50,100,130,160,200,250,300];
+let all=[];
+for(const f of ['giza-assiut','cairo-alex','giza-minya']){
+  const rt=JSON.parse(fs.readFileSync(__dirname+'/data/tt-'+f+'.json','utf8')).routes[0];
+  const res=await p.evaluate((rt,OFFS)=>{const T=window.__test;const r=window.__prepRoute(window.__ttRoute(rt));const st=r._steps;const n={speed:13};const V=13;let rows={};
+    const ramps=[];st.forEach((s,i)=>{ if(i>0&&T.isRampStep(s)) ramps.push(i); });
+    for(let along=0;along<r.distance;along+=5){ let idx=0; for(let i=0;i<st.length;i++){ if(st[i]._at<=along+1) idx=i; } const next=Math.min(idx+1,st.length-1); const ns=st[next]; const toMan=Math.max(0,(ns._at||r.distance)-along);
+      const dpTy=!/^(depart|arrive|continue|new name|notification)$/.test(ns.maneuver.type); const tMan=toMan/V; const z=T.zoomFor(n,ns,toMan,along,V,dpTy,tMan);
+      for(const ri of ramps){ const rel=along-st[ri]._at; for(const o of OFFS){ if(rel>=o&&rel<o+5){ (rows[ri]=rows[ri]||{})[o]=+z.toFixed(2); } } } }
+    return {ramps:ramps.map(i=>({gap:Math.round(st[i]._at-st[i-1]._at),i,name:st[i].name,type:st[i].maneuver.type,at:Math.round(st[i]._at),rows:rows[i]||{}}))};},rt,OFFS);
+  all.push([f,res.ramps]);
 }
-console.log('route planned:',await p.evaluate(()=>!!window.__S.route),'| steps:',await p.evaluate(()=>window.__S.route?window.__S.route._steps.map(s=>s.maneuver.type).join(','):'-'));
-await p.evaluate(()=>document.getElementById('simBtn').click());await new Promise(r=>setTimeout(r,2000));
-console.log('sim nav:',await p.evaluate(()=>!!window.__S.nav));
-const z=async()=>p.evaluate(()=>window.__map.getZoom());
-const setAlong=async a=>p.evaluate(A=>{window.__S.nav.along=A;},a);
-const A=[];const a=(n,ok)=>{A.push([n,!!ok]);console.log(n,ok?'PASS':'FAIL');};
-const zAt=async(along,wait=900)=>{await setAlong(along);await new Promise(r=>setTimeout(r,wait));return +(await z()).toFixed(2);};
-const z0=await z(); a('baseline 16.5 far from fork (~1000m)',z0<=16.6&&z0>=16.4);
-const z400=await zAt(600); a('baseline 16.5 at 400m to fork',z400<=16.6);
-const z190=await zAt(800); a('approach zoom 17.7 at ~190m to fork',z190>=17.6&&z190<18.2);
-const z80=await zAt(915); a('final zoom 18.7 at ~80m to fork',z80>=18.6);
-const zAfter=await zAt(1400); a('restored 16.5 after fork passed',zAfter<=16.6);
-console.log('HUD @fork:',await p.evaluate(()=>document.getElementById('hudInstr').textContent));
-await setAlong(800);await new Promise(r=>setTimeout(r,900));
-await p.screenshot({path:'/downloads/rampzoom.png',timeout:60000});
-console.log('external resource errors (not gated):',JSON.stringify(netErrs));console.log('errors',JSON.stringify(errs));
-console.log('ALL PASS:',A.every(x=>x[1]));
-await b.close(); if(!A.every(x=>x[1])||errs.length) process.exit(1);})().catch(e=>{console.error('FAIL',e.message);process.exit(1)});
+console.log('route | step type name | zoom at metres relative to the maneuver point (negative = before)');
+console.log(['rel m',...OFFS].join('\t'));
+let nr=0,okPre=0,okIn=0,okPost=0,okFar=0,tot=0;
+for(const [f,rs] of all)for(const r of rs){ nr++; const prev=rs.filter(q=>q.at<r.at).pop(); r.gap=Math.min(r.gap,prev?r.at-prev.at+150:1e9); console.log(f+' #'+r.i+' '+r.type+' '+(r.name||'').slice(0,28)+'\t'+OFFS.map(o=>r.rows[o]==null?'-':r.rows[o]).join('\t'));
+  const z=o=>r.rows[o]; tot++; const clear=r.gap>=550; if(!clear||z(-60)===19.4||z(-60)==null) okPre++; if([0,50,100].every(o=>z(o)==null||z(o)===19.4)) okIn++; if(z(130)==null||z(130)===19.4) okPost++; if(!clear||z(-400)==null||z(-400)<19.4) okFar++; }
+a('ramp steps found in saved routes',nr>0,String(nr));
+a('every ramp: zoom 19.4 at 60 m before (when the previous step is 550+ m earlier)',okPre===tot,okPre+'/'+tot);
+a('every ramp: zoom 19.4 at the maneuver and 50/100 m after',okIn===tot,okIn+'/'+tot);
+a('every ramp: still 19.4 at 130 m after',okPost===tot,okPost+'/'+tot);
+a('no ramp zoom 400 m before (when the previous step is 550+ m earlier)',okFar===tot,okFar+'/'+tot);
+a('no JS errors',errs.length===0,errs.join('|'));
+await b.close();process.exit(out.every(Boolean)?0:1)})().catch(e=>{console.error('CRASH',e);process.exit(2)});
