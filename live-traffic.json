@@ -349,24 +349,6 @@
  ],
  "areas": [
   {
-   "key": "cairo",
-   "name_ar": "القاهرة الكبرى",
-   "name_en": "Greater Cairo",
-   "incidents": 187,
-   "closed": 108,
-   "roadworks": 124,
-   "live": true
-  },
-  {
-   "key": "alex",
-   "name_ar": "إسكندرية",
-   "name_en": "Alexandria",
-   "incidents": 14,
-   "closed": 11,
-   "roadworks": 5,
-   "live": true
-  },
-  {
    "key": "delta",
    "name_ar": "الدلتا",
    "name_en": "Delta",
@@ -382,6 +364,24 @@
    "incidents": 6,
    "closed": 4,
    "roadworks": 1,
+   "live": true
+  },
+  {
+   "key": "cairo",
+   "name_ar": "القاهرة الكبرى",
+   "name_en": "Greater Cairo",
+   "incidents": 186,
+   "closed": 108,
+   "roadworks": 126,
+   "live": true
+  },
+  {
+   "key": "alex",
+   "name_ar": "إسكندرية",
+   "name_en": "Alexandria",
+   "incidents": 14,
+   "closed": 11,
+   "roadworks": 5,
    "live": true
   }
  ],
@@ -452,7 +452,7 @@
    "checked_at": "2026-12-07T04:50:08+00:00"
   }
  ],
- "generated_at": "2026-12-08T01:43:01+00:00",
+ "generated_at": "2026-12-08T03:11:37+00:00",
  "upper_checked_at": "2026-12-07T04:50:08+00:00",
  "source": "TomTom Traffic API",
  "attribution": "Live traffic data © TomTom"
