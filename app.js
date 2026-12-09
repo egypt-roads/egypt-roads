@@ -527,7 +527,7 @@ function renderSummary(){ setTimeout(placeFabs,30); if(window.__backSched) __bac
   if(r._ttLive) h+=`<div class="infoline">⏱ ${t('ttLiveEta')}</div>`;
   if(S.live&&((r._liveZones||[]).length||(r._liveClosed||[]).length)){ const ga=S.live.generated_at?new Date(S.live.generated_at):null; const hh=ga?String(ga.getHours()).padStart(2,'0')+':'+String(ga.getMinutes()).padStart(2,'0'):''; h+=`<div><small>${t('congLiveSrc')}${hh?' · '+t('congLiveAge')+' '+hh:''}</small></div>`; }
   if(!inEgypt(S.from||r.geometry.coordinates[0])) h+=`<div><small>🌍 ${t('driversOnly')}</small></div>`;
-  if(S.routes.length>1) h+=`<div class="rchips" style="margin-top:6px">`+S.routes.map((x,i)=>`<button class="btn" style="flex:none;padding:6px 10px;margin-inline-end:6px;${i===S.sel?'border-color:#0b6b5a;background:#e4f4ef':''}" data-r="${i}">${i===0?t('bestRoute')+' · ':t('alt')+' '+i+' · '}${fmtTime(x._adj!=null?x._adj:x.duration)}${(tollInfo(x)||{}).on?' · 💰':''}${x._agri?' · 🌾':''} · ⚑${(x._hits||[]).length}</button>`).join('')+`</div>`;
+  if(S.routes.length>1) h+=`<div class="rchips" style="margin-top:6px">`+S.routes.map((x,i)=>`<button class="btn${i===S.sel?' sel':''}" style="flex:none;padding:6px 10px;margin-inline-end:6px;" data-r="${i}">${i===0?t('bestRoute')+' · ':t('alt')+' '+i+' · '}${fmtTime(x._adj!=null?x._adj:x.duration)}${(tollInfo(x)||{}).on?' · 💰':''}${x._agri?' · 🌾':''} · ⚑${(x._hits||[]).length}</button>`).join('')+`</div>`;
   if(ti&&ti.on) h+=`<div><small>${t('tollNoFare')}</small></div>`;
   el.innerHTML=h; el.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>selectRoute(+b.dataset.r,false));
   const hl=$('hitsLine'); if(hl) hl.onclick=()=>openHits();
@@ -1196,9 +1196,9 @@ function openPicker(which,tab){ if(pinWhich) return; const m=$('modal'),box=$('m
     if(k==='me'){ $('pbody').textContent=t('waitingGps'); const p=await locate(); if(p){ pickStaged={which,pt:p,label:t('myloc'),zoom:14}; if(mapReady) map.easeTo({center:p,zoom:14}); } openPicker(which,'list'); return; }
     openPicker(which,'list'); });
   if(tab==='map'){ openPicker(which,'list'); return;
-  } else { $('pbody').innerHTML=`<div class="citygrid">${CITIES.map((c,i)=>`<button class="btn" data-ci="${i}"${pickStaged&&pickStaged.ci===i?' style="border-color:#0b6b5a;background:#e4f4ef"':''}>${esc(lang==='ar'?c[0]:c[1])}</button>`).join('')}</div>`;
+  } else { $('pbody').innerHTML=`<div class="citygrid">${CITIES.map((c,i)=>`<button class="btn${pickStaged&&pickStaged.ci===i?' sel':''}" data-ci="${i}">${esc(lang==='ar'?c[0]:c[1])}</button>`).join('')}</div>`;
     $('pbody').querySelectorAll('[data-ci]').forEach(b=>b.onclick=()=>{ const c=CITIES[+b.dataset.ci]; pickStaged={which,pt:[c[3],c[2]],label:lang==='ar'?c[0]:c[1],zoom:9,ci:+b.dataset.ci};
-      $('pbody').querySelectorAll('[data-ci]').forEach(x=>{ const on=x===b; x.style.borderColor=on?'#0b6b5a':''; x.style.background=on?'#e4f4ef':''; }); stageRender();
+      $('pbody').querySelectorAll('[data-ci]').forEach(x=>{ const on=x===b; x.classList.toggle('sel',on); }); stageRender();
       if(mapReady) map.easeTo({center:[c[3],c[2]],zoom:9}); }); }
   stageRender();
 }
@@ -1235,8 +1235,14 @@ $('locBtn').onclick=async()=>{
   }catch(e){ if(/not enabled/i.test(e&&(e.message||e.code)||'')){ openLocSettings(); return; } } }
   const p=await locate(); if(p&&mapReady) map.easeTo({center:p,zoom:14});
 };
-if($('lookBtn')) $('lookBtn').onclick=()=>{ if(!window.Look||!mapReady) return; const v=Look.cycle(); const ar=lang==='ar'; $('lookBtn').textContent=v==='night'?'🌙':v==='day'?'☀️':'🌓'; toast(ar?({auto:'الخريطة: تلقائي حسب الوقت',day:'الخريطة: نهاري',night:'الخريطة: ليلي'})[v]:({auto:'Map: auto by time',day:'Map: day',night:'Map: night'})[v]); };
-if($('lookBtn')&&window.Look) $('lookBtn').textContent={night:'🌙',day:'☀️',auto:'🌓'}[Look.mode()];
+// v1.1.65: inline SVG icons for the look toggle - the emoji glyphs (🌙/🌓) are missing from some phone fonts and show as empty boxes
+const LOOK_ICONS={
+ day:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2" fill="currentColor" stroke="none"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5 5l1.7 1.7M17.3 17.3L19 19M19 5l-1.7 1.7M6.7 17.3L5 19"/></svg>',
+ night:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
+ auto:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg>'};
+function setLookIcon(v){ if($('lookBtn')) $('lookBtn').innerHTML=LOOK_ICONS[v]||LOOK_ICONS.auto; }
+if($('lookBtn')) $('lookBtn').onclick=()=>{ if(!window.Look||!mapReady) return; const v=Look.cycle(); const ar=lang==='ar'; setLookIcon(v); toast(ar?({auto:'الخريطة: تلقائي حسب الوقت',day:'الخريطة: نهاري',night:'الخريطة: ليلي'})[v]:({auto:'Map: auto by time',day:'Map: day',night:'Map: night'})[v]); };
+if($('lookBtn')&&window.Look) setLookIcon(Look.mode());
 $('layerBtn').onclick=()=>{ if(!mapReady) return; const vis=map.getLayoutProperty('ev-dot','visibility')!=='none'; for(const l of ['ev-dot','ev-area']) map.setLayoutProperty(l,'visibility',vis?'none':'visible'); toast(vis?(lang==='ar'?'تم إخفاء البلاغات':'Reports hidden'):(lang==='ar'?'تم إظهار البلاغات':'Reports shown')); };
 document.querySelectorAll('#simctl [data-sp]').forEach(b=>b.onclick=()=>{ if(S.nav) S.nav.mult=+b.dataset.sp; document.querySelectorAll('#simctl [data-sp]').forEach(x=>x.classList.toggle('on',x===b)); });
 $('modal').addEventListener('click',e=>{ if(e.target.id==='modal'&&LS.get('consent',false)) $('modal').hidden=true; });

@@ -137,3 +137,61 @@ body.pinning #modal{display:none!important}
 /* v1.1.48: in Arabic the fab column is on the right, same spot as the zoom +/- buttons (zoom was covered). Put the map controls bottom-left in RTL. */
 html[dir=rtl] .maplibregl-ctrl-bottom-right{right:auto;left:0}
 html[dir=rtl] .maplibregl-ctrl-bottom-right .maplibregl-ctrl{float:left;clear:left;margin:0 0 10px 10px}
+
+/* v1.1.65: night chrome - the whole UI follows the night map (auto 18:00-06:00 or manual pick) */
+.chip{display:grid;place-items:center;padding:0}
+.chip svg{width:22px;height:22px;display:block}
+html.nightmap{--card:#1b232cee;--ink:#e8edf2}
+html.nightmap body{color:#e8edf2}
+html.nightmap #plan{box-shadow:0 6px 22px #0009}
+html.nightmap .field+.field{border-top-color:#ffffff22}
+html.nightmap .field select{color:#e8edf2}
+html.nightmap .chip{background:#1b232cee;color:#7fd8c8;box-shadow:0 6px 22px #0009}
+html.nightmap #sheet{background:#151c24f2;color:#e8edf2;box-shadow:0 -8px 30px #000a}
+html.nightmap #grip::before{background:#ffffff44}
+html.nightmap #summary b{color:#4fd1b5}
+html.nightmap #summary .infoline{color:#7db8f0}
+html.nightmap #summary .warnline{color:#ff8a80}
+html.nightmap .btn{background:#232d38;border-color:#ffffff22;color:#e8edf2}
+html.nightmap .btn.primary{background:#0f8f77;color:#fff}
+html.nightmap .btn.danger{background:#c8372d;color:#fff}
+html.nightmap #simctl{color:#c7d2dc}
+html.nightmap #simctl button{background:#232d38;border-color:#ffffff33;color:#e8edf2}
+html.nightmap #simctl button.on{background:#0f8f77;color:#fff}
+html.nightmap #safety{background:#3a2f14;color:#f0d489}
+html.nightmap .step{border-top-color:#ffffff11}
+html.nightmap .step small{color:#9aa7b4}
+html.nightmap .fab{background:#1b232c;color:#7fd8c8;box-shadow:0 6px 18px #0009}
+html.nightmap .fab.warn{background:#e08a14;color:#fff}
+html.nightmap .cat{background:#1b232cf2;border-color:#ffffff22;color:#e8edf2;box-shadow:0 2px 8px #0007}
+html.nightmap .cat.on{box-shadow:0 0 0 3px #1b232c,0 3px 10px #0008}
+html.nightmap .cat.list{background:#e8edf2;color:#151c24}
+html.nightmap .tag{background:#3a2f14ee;color:#f0d489;border-color:#8a6d2a}
+html.nightmap #offTag{background:#13243a !important;color:#9cc4f0 !important;border-color:#2c4a70 !important}
+html.nightmap #card{background:#1b232c;color:#e8edf2;box-shadow:0 10px 34px #000a}
+html.nightmap #card .meta{color:#9aa7b4}
+html.nightmap #card .row button{background:#232d38;border-color:#ffffff22;color:#e8edf2}
+html.nightmap #card .row button.danger{background:#c8372d;color:#fff}
+html.nightmap #modalBox{background:#151c24;color:#e8edf2}
+html.nightmap #modalBox h3{color:#4fd1b5}
+html.nightmap #modalBox select,html.nightmap #modalBox input{background:#232d38;border-color:#ffffff33;color:#e8edf2}
+html.nightmap #modalBox hr{border-top-color:#ffffff22}
+html.nightmap .kinds button{background:#232d38;border-color:#ffffff22;color:#e8edf2}
+html.nightmap .kinds button.on{border-color:#0f8f77;background:#14352e}
+html.nightmap .ptabs button{background:#232d38;border-color:#ffffff22;color:#e8edf2}
+html.nightmap .ptabs button.on{background:#19b394;color:#fff;border-color:#19b394}
+html.nightmap .citygrid .btn{background:#232d38}
+html.nightmap .carop{background:#232d38;border-color:#ffffff22;color:#e8edf2}
+html.nightmap .carop.on{border-color:#19b394;background:#14352e}
+html.nightmap #pinBar{background:#1b232c;color:#e8edf2}
+html.nightmap #toast{background:#e8edf2;color:#151c24}
+html.nightmap #toast .tact{color:#8a6d00}
+html.nightmap #speedo{background:#1b232cf2;color:#e8edf2}
+html.nightmap #speedo.over{background:#d32f2f;color:#fff}
+html.nightmap #qr button{background:#1b232cf2;color:#e8edf2}
+html.nightmap #backRouteBtn{background:#1b232cee;color:#e8edf2;box-shadow:0 6px 22px #0009}
+html.nightmap .maplibregl-ctrl-attrib{background:#1b232cb0;color:#9aa7b4}
+html.nightmap .maplibregl-ctrl-attrib a{color:#9aa7b4}
+
+.btn.sel{border-color:#0b6b5a;background:#e4f4ef}
+html.nightmap .btn.sel{border-color:#4fd1b5;background:#14352e;color:#e8edf2}
