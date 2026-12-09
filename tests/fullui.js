@@ -23,8 +23,10 @@ for(const lang of ['ar','en']){
   let r=await tap('#cats button[data-c="fuel"]');
   const s1=await p.evaluate(()=>({sel:localStorage.getItem('poiSel'),pressed:document.querySelector('#cats button[data-c="fuel"]')?.getAttribute('aria-pressed'),layer:!!window.__map.getLayer('poi-cat-fuel')}));
   R('chip Fuel tap selects it + adds map layer',!r.err&&/fuel/.test(s1.sel||'')&&s1.pressed==='true'&&s1.layer,r.err||JSON.stringify(s1));
-  await sleep(9000); // Overpass fetch for low zooms can take a few seconds
-  const feats=await p.evaluate(()=>{const m=window.__map;const cnt=l=>{try{return m.getLayer(l)?m.queryRenderedFeatures({layers:[l]}).length:0}catch(e){return 0}};return {z:+m.getZoom().toFixed(1),tile:cnt('poi-cat-fuel'),ov:cnt('poi-ov-c')};});
+  // Overpass fetch at low zoom can take 10-40s across mirrors (one bounded app-side retry); poll up to 60s
+  let feats=null; for(let w=0;w<12;w++){ await sleep(5000);
+    feats=await p.evaluate(()=>{const m=window.__map;const cnt=l=>{try{return m.getLayer(l)?m.queryRenderedFeatures({layers:[l]}).length:0}catch(e){return 0}};return {z:+m.getZoom().toFixed(1),tile:cnt('poi-cat-fuel'),ov:cnt('poi-ov-c'),ovFeats:(window.__S._poiOv&&window.__S._poiOv.feats.length)||0,busy:!!window.__S._poiBusy};});
+    if(feats.tile+feats.ov>0) break; }
   R('Fuel places drawn on map (tile layer z14+, Overpass markers below)',(feats.tile+feats.ov)>0,JSON.stringify(feats));
   const voice=await p.evaluate(()=>({pending:!!window.__S._poiVoiceWant,ovN:(window.__S._poiOv&&window.__S._poiOv.feats.length)||0}));
   R('Fuel voice alert resolved (nearest place announced or none found)',!voice.pending&&voice.ovN>0,JSON.stringify(voice));

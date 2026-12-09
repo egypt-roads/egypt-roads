@@ -1088,7 +1088,7 @@ function poiDraw(){ if(!mapReady) return; poiClear(); for(const id of poiSel){ c
 // Basemap vector tiles only carry POIs from ~z13.5. Below that, chip markers come from OpenStreetMap
 // through Overpass for the visible area (same data family as the tiles: unofficial, best effort).
 const POI_OV_MINZ=10;
-const OV_Q={fuel:'nwr["amenity"="fuel"]',repair:'nwr["shop"="car_repair"]',food:'nwr["amenity"~"^(restaurant|fast_food)$"]',cafe:'nwr["amenity"="cafe"]',parking:'nwr["amenity"="parking"]',pharm:'nwr["amenity"="pharmacy"]',hosp:'nwr["amenity"~"^(hospital|clinic)$"]',atm:'nwr["amenity"~"^(atm|bank)$"]',shop:'nwr["shop"~"^(supermarket|convenience)$"]',hotel:'nwr["tourism"="hotel"]',mosque:'nwr["amenity"="place_of_worship"]["religion"="muslim"]',wc:'nwr["amenity"="toilets"]'};
+const OV_Q={fuel:'["amenity"="fuel"]',repair:'["shop"="car_repair"]',food:'["amenity"~"^(restaurant|fast_food)$"]',cafe:'["amenity"="cafe"]',parking:'["amenity"="parking"]',pharm:'["amenity"="pharmacy"]',hosp:'["amenity"~"^(hospital|clinic)$"]',atm:'["amenity"~"^(atm|bank)$"]',shop:'["shop"~"^(supermarket|convenience)$"]',hotel:'["tourism"="hotel"]',mosque:'["amenity"="place_of_worship"]["religion"="muslim"]',wc:'["amenity"="toilets"]'};
 function ovMatch(c,tg){ const a=tg.amenity,sh=tg.shop,to=tg.tourism;
   switch(c.id){ case 'fuel':return a==='fuel'; case 'repair':return sh==='car_repair'; case 'food':return a==='restaurant'||a==='fast_food'; case 'cafe':return a==='cafe'; case 'parking':return a==='parking'; case 'pharm':return a==='pharmacy'; case 'hosp':return a==='hospital'||a==='clinic'; case 'atm':return a==='atm'||a==='bank'; case 'shop':return sh==='supermarket'||sh==='convenience'; case 'hotel':return to==='hotel'; case 'mosque':return a==='place_of_worship'&&tg.religion==='muslim'; case 'wc':return a==='toilets'; } return false; }
 function poiOvDraw(){ if(!mapReady) return; const show=poiSel.size&&map.getZoom()<POI_MINZ-0.5; const feats=(show&&S._poiOv?S._poiOv.feats:[])||[];
@@ -1103,9 +1103,13 @@ async function poiOvFetch(force){ if(!mapReady||!poiSel.size) return; const z=ma
   if(!force&&S._poiOv&&S._poiOv.key===key) return; if(S._poiBusy) return;
   const cats=[...poiSel].map(id=>CATS.find(x=>x.id===id)).filter(c=>c&&OV_Q[c.id]); if(!cats.length) return;
   const bb=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].map(x=>x.toFixed(4)).join(',');
-  const q='[out:json][timeout:25];('+cats.map(c=>OV_Q[c.id]+'('+bb+')').join(';')+');out center tags 150;';
+  const q='[out:json][timeout:25];('+cats.map(c=>'node'+OV_Q[c.id]+'('+bb+');way'+OV_Q[c.id]+'('+bb+')').join(';')+');out center tags 150;';
   S._poiBusy=true; let els=null; try{ els=await overpass(q); }finally{ S._poiBusy=false; }
-  if(!els){ if(S._poiVoiceWant){ S._poiVoiceWant=null; toast(t('mapSlow'),3500); } return; }
+  if(!els){ if(S._poiVoiceWant){ S._poiVoiceWant=null; toast(t('mapSlow'),3500); }
+    S._poiTries=S._poiTries||{}; const n=(S._poiTries[key]||0)+1; S._poiTries[key]=n;
+    if(n<=2){ clearTimeout(S._poiRetry); S._poiRetry=setTimeout(()=>{ if(poiSel.size) poiOvFetch(true); },15000); }
+    return; }
+  if(S._poiTries) delete S._poiTries[key];
   const feats=[],seen=new Set();
   for(const e of els){ const lat=e.lat!=null?e.lat:(e.center&&e.center.lat), lon=e.lon!=null?e.lon:(e.center&&e.center.lon); if(lat==null||!inEgypt([lon,lat])) continue;
     const tg=e.tags||{}, c=cats.find(cc=>ovMatch(cc,tg)); if(!c) continue; const k=c.id+e.type+e.id; if(seen.has(k)) continue; seen.add(k);
@@ -1137,7 +1141,7 @@ function poiInit(){ map.on('click',e=>{ const ls=[...poiSel].map(i=>'poi-cat-'+i
 
 // ---------- speed limit, speed cameras, speedometer ----------
 // Limits and cameras come from OpenStreetMap through Overpass (public mirrors, best effort). Coverage is whatever volunteers mapped.
-const OVP=['https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass-api.de/api/interpreter'];
+const OVP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 async function overpass(q){ for(const u of OVP){ try{ const r=await fetchT(u,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)},28000); if(!r.ok) continue; const j=await r.json(); if(j&&j.elements) return j.elements; }catch{} } return null; }
 function parseSpeed(v){ const m=/^\s*(\d{1,3})\s*(mph|km\/h)?\s*$/.exec(v||''); if(!m) return null; const x=+m[1]*(m[2]==='mph'?1.609:1); return x>=5&&x<=140?Math.round(x):null; }
 function segDist(p,a,b){ const kx=111320*Math.cos(p[1]*Math.PI/180), ky=110540; const ax=(a[0]-p[0])*kx, ay=(a[1]-p[1])*ky, bx=(b[0]-p[0])*kx, by=(b[1]-p[1])*ky; const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy; let u=l?(-(ax*dx+ay*dy)/l):0; u=Math.max(0,Math.min(1,u)); return Math.hypot(ax+u*dx,ay+u*dy); }
