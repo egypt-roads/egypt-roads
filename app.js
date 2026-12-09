@@ -111,16 +111,13 @@ function drawEvents(){
 // ---------- events data (backend or local demo) ----------
 const REAL_NOTICES=[
  {id:'gtm-shawqi-2026-12',source:'official',kind:'closure',title_ar:'غلق كلي بمحور أحمد شوقي باتجاه محور السادات، والتحويل للطريق الخدمي',title_en:'Full closure on Ahmed Shawqi Axis toward El Sadat Axis, diverted to the service road',lat:30.0573,lon:31.4606,radius:400,starts:Date.UTC(2026,10,30,22,5),ends:Date.UTC(2026,11,7,22,5),source_url:'https://alnaharegypt.com/1206819',source_date:'2026-12-01'}];
-const DEMO_NOTICES=()=>{const n=Date.now();return[
- {id:'demo-o1',source:'official',demo:true,kind:'works',title_ar:'عيّنة: تحويلات مرورية بمحور 26 يوليو',title_en:'Sample: diversion on 26th of July Axis',lat:30.0614,lon:31.1860,radius:350,starts:n-3600e3,ends:n+86400e3*3,source_url:'https://www.moi.gov.eg/News?sectionId=5',source_date:'demo'},
- {id:'demo-o2',source:'official',demo:true,kind:'closure',title_ar:'عيّنة: غلق جزئي بطريق القاهرة الإسكندرية الصحراوي',title_en:'Sample: partial closure on Cairo-Alexandria Desert Road',lat:30.4300,lon:30.5200,radius:500,starts:n-3600e3,ends:n+86400e3*3,source_url:'https://www.moi.gov.eg/News?sectionId=5',source_date:'demo'}];};
 async function api(path,opt){const r=await fetchT(CFG.BACKEND_URL+path,Object.assign({headers:{'content-type':'application/json'}},opt),12000);if(!r.ok){const e=new Error('http'+r.status);e.status=r.status;throw e;}return r.json();}
 function bboxParam(){ const b=new maplibregl.LngLatBounds(); if(mapReady){const v=map.getBounds();b.extend(v.getSouthWest());b.extend(v.getNorthEast());} if(S.route) S.route.geometry.coordinates.forEach(c=>b.extend(c)); const p=0.3; return [b.getWest()-p,b.getSouth()-p,b.getEast()+p,b.getNorth()+p].map(x=>x.toFixed(4)).join(','); }
 const inEgypt=p=>p[1]>=21.5&&p[1]<=31.9&&p[0]>=24.5&&p[0]<=36.9;
 async function loadEvents(){
   let ev=[];
   if(DEMO){
-    ev=REAL_NOTICES.concat(DEMO_NOTICES(),LS.get('demoReports',[]).filter(r=>r.expires>Date.now()));
+    ev=REAL_NOTICES.concat(LS.get('demoReports',[]).filter(r=>r.expires>Date.now())); // v1.0: sample notices removed (Salem 83153629)
     if(CFG.NOTICES_URL){
       let remote=null;
       try{ const j=await (await fetchT(CFG.NOTICES_URL+(CFG.NOTICES_URL.includes('?')?'&':'?')+'_='+Date.now(),null,8000)).json(); remote=(j.notices||[]).filter(n=>n&&n.id&&n.source==='official'); LS.set('cacheNotices',remote); }
