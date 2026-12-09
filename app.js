@@ -86,7 +86,7 @@ function initMap(){
     map.on('moveend',()=>{clearTimeout(S._mv);S._mv=setTimeout(loadEvents,800);});
     loadCongestion(); loadLiveTraffic(); loadTolls();
     locate(true).then(p=>{if(p)map.jumpTo({center:p,zoom:11});else map.fitBounds([[24.9,22.0],[36.6,31.7]],{padding:20,duration:0});}).finally(()=>restoreTrip());
-    drawEvents(); drawPoints(); poiInit(); poiDraw(); initMe(); camInit(); pinInit();
+    drawEvents(); drawPoints(); poiInit(); poiDraw(); poiOvDraw(); initMe(); camInit(); pinInit();
   });
 }
 const empty=()=>({type:'FeatureCollection',features:[]});
@@ -1084,18 +1084,56 @@ function poiClear(){ if(!map.getStyle()) return; map.getStyle().layers.filter(l=
 function poiDraw(){ if(!mapReady) return; poiClear(); for(const id of poiSel){ const c=CATS.find(x=>x.id===id); if(!c) continue; const f=poiFilter(c);
   map.addLayer({id:'poi-cat-'+id,type:'circle',source:'openmaptiles','source-layer':'poi',minzoom:POI_MINZ-0.5,filter:f,paint:{'circle-radius':['interpolate',['linear'],['zoom'],11,5,15,10],'circle-color':c.c,'circle-stroke-color':'#fff','circle-stroke-width':2.5}});
   map.addLayer({id:'poi-cat-lbl-'+id,type:'symbol',source:'openmaptiles','source-layer':'poi',minzoom:14,filter:f,layout:{'text-field':lang==='ar'?['coalesce',['get','name:nonlatin'],['get','name'],['get','name_en']]:['coalesce',['get','name_en'],['get','name:latin'],['get','name']],'text-font':['Noto Sans Italic'],'text-size':12,'text-offset':[0,1.2],'text-anchor':'top','text-optional':true},paint:{'text-color':c.c,'text-halo-color':'#fff','text-halo-width':1.6}}); } }
+// ---------- category places below tile zoom (Salem, v1.0: chips must show places at route-planning zooms) ----------
+// Basemap vector tiles only carry POIs from ~z13.5. Below that, chip markers come from OpenStreetMap
+// through Overpass for the visible area (same data family as the tiles: unofficial, best effort).
+const POI_OV_MINZ=10;
+const OV_Q={fuel:'nwr["amenity"="fuel"]',repair:'nwr["shop"="car_repair"]',food:'nwr["amenity"~"^(restaurant|fast_food)$"]',cafe:'nwr["amenity"="cafe"]',parking:'nwr["amenity"="parking"]',pharm:'nwr["amenity"="pharmacy"]',hosp:'nwr["amenity"~"^(hospital|clinic)$"]',atm:'nwr["amenity"~"^(atm|bank)$"]',shop:'nwr["shop"~"^(supermarket|convenience)$"]',hotel:'nwr["tourism"="hotel"]',mosque:'nwr["amenity"="place_of_worship"]["religion"="muslim"]',wc:'nwr["amenity"="toilets"]'};
+function ovMatch(c,tg){ const a=tg.amenity,sh=tg.shop,to=tg.tourism;
+  switch(c.id){ case 'fuel':return a==='fuel'; case 'repair':return sh==='car_repair'; case 'food':return a==='restaurant'||a==='fast_food'; case 'cafe':return a==='cafe'; case 'parking':return a==='parking'; case 'pharm':return a==='pharmacy'; case 'hosp':return a==='hospital'||a==='clinic'; case 'atm':return a==='atm'||a==='bank'; case 'shop':return sh==='supermarket'||sh==='convenience'; case 'hotel':return to==='hotel'; case 'mosque':return a==='place_of_worship'&&tg.religion==='muslim'; case 'wc':return a==='toilets'; } return false; }
+function poiOvDraw(){ if(!mapReady) return; const show=poiSel.size&&map.getZoom()<POI_MINZ-0.5; const feats=(show&&S._poiOv?S._poiOv.feats:[])||[];
+  const fc={type:'FeatureCollection',features:feats.map(f=>({type:'Feature',properties:{id:f.id,c:f.c.c,n:f.n,cat:f.c.id},geometry:{type:'Point',coordinates:f.p}}))};
+  if(map.getSource('poi-ov')){ map.getSource('poi-ov').setData(fc); return; }
+  map.addSource('poi-ov',{type:'geojson',data:fc});
+  map.addLayer({id:'poi-ov-c',type:'circle',source:'poi-ov',maxzoom:POI_MINZ-0.5,paint:{'circle-radius':['interpolate',['linear'],['zoom'],9,4,13,8],'circle-color':['get','c'],'circle-stroke-color':'#fff','circle-stroke-width':2}});
+  map.addLayer({id:'poi-ov-l',type:'symbol',source:'poi-ov',minzoom:11,maxzoom:POI_MINZ-0.5,layout:{'text-field':['get','n'],'text-font':['Noto Sans Italic'],'text-size':11,'text-offset':[0,1.1],'text-anchor':'top','text-optional':true},paint:{'text-color':['get','c'],'text-halo-color':'#fff','text-halo-width':1.4}}); }
+async function poiOvFetch(force){ if(!mapReady||!poiSel.size) return; const z=map.getZoom();
+  if(z>=POI_MINZ-0.5||z<POI_OV_MINZ) return;
+  const b=map.getBounds(), key=[...poiSel].sort().join(',')+'@'+[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].map(x=>x.toFixed(2)).join(',');
+  if(!force&&S._poiOv&&S._poiOv.key===key) return; if(S._poiBusy) return;
+  const cats=[...poiSel].map(id=>CATS.find(x=>x.id===id)).filter(c=>c&&OV_Q[c.id]); if(!cats.length) return;
+  const bb=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].map(x=>x.toFixed(4)).join(',');
+  const q='[out:json][timeout:25];('+cats.map(c=>OV_Q[c.id]+'('+bb+')').join(';')+');out center tags 150;';
+  S._poiBusy=true; let els=null; try{ els=await overpass(q); }finally{ S._poiBusy=false; }
+  if(!els){ if(S._poiVoiceWant){ S._poiVoiceWant=null; toast(t('mapSlow'),3500); } return; }
+  const feats=[],seen=new Set();
+  for(const e of els){ const lat=e.lat!=null?e.lat:(e.center&&e.center.lat), lon=e.lon!=null?e.lon:(e.center&&e.center.lon); if(lat==null||!inEgypt([lon,lat])) continue;
+    const tg=e.tags||{}, c=cats.find(cc=>ovMatch(cc,tg)); if(!c) continue; const k=c.id+e.type+e.id; if(seen.has(k)) continue; seen.add(k);
+    feats.push({id:'ov'+e.type[0]+e.id,p:[lon,lat],c,n:lang==='ar'?(tg['name:ar']||tg.name||tg['name:en']||''):(tg['name:en']||tg.name||tg['name:ar']||'')}); }
+  S._poiOv={key,feats}; poiOvDraw(); poiVoiceCheck(); }
+function poiKick(force){ if(!mapReady) return; const z=map.getZoom();
+  if(poiSel.size&&z<POI_OV_MINZ){ toast(t('poiZoom'),3500); map.easeTo({center:S.me||map.getCenter(),zoom:11,duration:900}); }
+  clearTimeout(S._poiT); S._poiT=setTimeout(()=>poiOvFetch(force),600);
+  if(poiSel.size&&z>=POI_MINZ-0.5) setTimeout(poiVoiceCheck,800); }
+function poiVoiceCheck(){ const id=S._poiVoiceWant; if(!id) return; S._poiVoiceWant=null; const c=CATS.find(x=>x.id===id); if(!c) return;
+  const r=poiNear(), named=r.list.filter(o=>o.n), best=named[0]||r.list[0];
+  if(!best){ toast(t('poiNone')); return; }
+  const dist=best.d<1000?Math.round(best.d)+(lang==='ar'?' متر':' m'):(best.d/1000).toFixed(1)+(lang==='ar'?' كم':' km');
+  speak(lang==='ar'?('أقرب '+c.ar+(best.n?': '+best.n:''))+'، على بعد '+dist:('Nearest '+c.en.toLowerCase()+(best.n?': '+best.n:''))+', '+dist+' away'); }
 function renderCats(){ const el=$('cats'); el.innerHTML=CATS.map(c=>{ const on=poiSel.has(c.id); return `<button class="cat${on?' on':''}" data-c="${c.id}" style="${on?`background:${c.c};border-color:${c.c};color:#fff`:''}" aria-pressed="${on}"><span>${on?'✓':c.ic}</span> ${lang==='ar'?c.ar:c.en}</button>`; }).join('')+(poiSel.size?`<button class="cat list" data-c="__list">☰ ${t('poiList')}</button><button class="cat list" data-c="__clear">✕ ${t('poiClear')}</button>`:'');
-  el.querySelectorAll('button').forEach(b=>b.onclick=()=>{ const id=b.dataset.c; if(id==='__list') return poiList(); if(id==='__clear'){ poiSel.clear(); } else if(poiSel.has(id)) poiSel.delete(id); else poiSel.add(id); LS.set('poiSel',[...poiSel]); $('card').hidden=true; renderCats(); poiDraw(); if(poiSel.size&&mapReady&&map.getZoom()<POI_MINZ-0.5){ toast(t('poiZoom'),3500); map.easeTo({center:S.me||map.getCenter(),zoom:POI_MINZ,duration:900}); } }); placeCats(); }
+  el.querySelectorAll('button').forEach(b=>b.onclick=()=>{ const id=b.dataset.c; if(id==='__list') return poiList(); if(id==='__clear'){ poiSel.clear(); S._poiVoiceWant=null; } else if(poiSel.has(id)) poiSel.delete(id); else { poiSel.add(id); S._poiVoiceWant=id; } LS.set('poiSel',[...poiSel]); $('card').hidden=true; renderCats(); poiDraw(); poiKick(true); }); placeCats(); }
 function placeCats(){ const el=$('cats'); if(!el) return; const pl=$('plan').getBoundingClientRect(); let bt=pl.bottom; const dt=$('demoTag'); if(dt&&!dt.hidden&&dt.offsetHeight){ bt=Math.max(bt,dt.getBoundingClientRect().bottom); } /* v1.1.47: chips sit right under the From/To card (was under the tall button column) */ el.style.top=(document.body.classList.contains('nav')?Math.round($('hud').getBoundingClientRect().bottom)+6:Math.round(bt)+6)+'px'; }
 function poiNear(){ const ctr=S.me||(()=>{const m=map.getCenter();return [m.lng,m.lat];})(); const out=[], seen=new Set();
-  for(const id of poiSel){ const c=CATS.find(x=>x.id===id); map.querySourceFeatures('openmaptiles',{sourceLayer:'poi',filter:poiFilter(c)}).forEach(f=>{ const g=f.geometry; if(!g||g.type!=='Point') return; const p=g.coordinates; const k=id+(f.properties.name||'')+p[0].toFixed(4)+p[1].toFixed(4); if(seen.has(k)) return; seen.add(k); out.push({p,c,n:poiName(f.properties),d:hav(ctr,p),rd:S.route?snap(S.route,p,0).d:null}); }); }
+  if(map.getZoom()<POI_MINZ-0.5&&S._poiOv&&S._poiOv.feats.length){ S._poiOv.feats.forEach(f=>out.push({p:f.p,c:f.c,n:f.n,d:hav(ctr,f.p),rd:S.route?snap(S.route,f.p,0).d:null})); }
+  else for(const id of poiSel){ const c=CATS.find(x=>x.id===id); map.querySourceFeatures('openmaptiles',{sourceLayer:'poi',filter:poiFilter(c)}).forEach(f=>{ const g=f.geometry; if(!g||g.type!=='Point') return; const p=g.coordinates; const k=id+(f.properties.name||'')+p[0].toFixed(4)+p[1].toFixed(4); if(seen.has(k)) return; seen.add(k); out.push({p,c,n:poiName(f.properties),d:hav(ctr,p),rd:S.route?snap(S.route,p,0).d:null}); }); }
   const pool=S.route?out.filter(o=>o.rd!=null&&o.rd<=600):out; return {list:(pool.length?pool:out).sort((a,b)=>a.d-b.d).slice(0,25),onRoute:!!(S.route&&pool.length)}; }
 function poiList(){ if(!poiSel.size||!mapReady) return; const r=poiNear(); const m=$('modal'),box=$('modalBox'); m.hidden=false;
   box.innerHTML=`<h3>${t('poiList')}${r.onRoute?' · '+t('poiOnRoute'):''}</h3><div id="plist">${r.list.map((o,i)=>`<button class="btn" style="display:block;width:100%;text-align:start;margin:4px 0;border-inline-start:6px solid ${o.c.c}" data-i="${i}">${o.c.ic} ${esc(o.n||(lang==='ar'?o.c.ar:o.c.en))} <small style="opacity:.65">· ${o.d<1000?Math.round(o.d)+' m':(o.d/1000).toFixed(1)+' km'}</small></button>`).join('')||`<div>${t('poiNone')}</div>`}</div><button class="btn" id="qx">${t('cancel')}</button>`;
   $('qx').onclick=()=>m.hidden=true; box.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{ const o=r.list[+b.dataset.i]; m.hidden=true; map.easeTo({center:o.p,zoom:Math.max(map.getZoom(),15)}); poiCard(o.p,o.n,o.c); }); }
 function poiCard(p,name,c){ const cd=$('card'); cd.innerHTML=`<h4><span class="badge user">${c.ic} ${lang==='ar'?c.ar:c.en}</span>${esc(name||(lang==='ar'?c.ar:c.en))}</h4><div class="meta">${S.me?Math.round(hav(S.me,p))+' m':''}</div><div class="row"><button data-a="go">${t('poiRoute')}</button>${S.route?`<button data-a="stop">${t('addStop')}</button>`:''}<button data-a="x">${t('cancel')}</button></div>`; cd.hidden=false;
   cd.querySelectorAll('button').forEach(b=>b.onclick=async()=>{ if(b.dataset.a==='x'){cd.hidden=true;return;} cd.hidden=true; if(b.dataset.a==='stop'){ addStop(p); return; } const me=S.me||await locate(); if(!me) return; S.lab.from=t('myloc'); S.lab.to=name||c.ar; S.from=me; S.to=p; fillSelects(); drawPoints(); planRoute(); }); }
-function poiInit(){ map.on('click',e=>{ const ls=[...poiSel].map(i=>'poi-cat-'+i).filter(i=>map.getLayer(i)); if(!ls.length) return; const fs=map.queryRenderedFeatures(e.point,{layers:ls}); if(!fs.length) return; S._evClick=true; const f=fs[0]; poiCard(f.geometry.coordinates.slice(),poiName(f.properties),CATS.find(x=>'poi-cat-'+x.id===f.layer.id)); }); }
+function poiInit(){ map.on('click',e=>{ const ls=[...poiSel].map(i=>'poi-cat-'+i).filter(i=>map.getLayer(i)); if(map.getLayer('poi-ov-c')) ls.push('poi-ov-c'); if(!ls.length) return; const fs=map.queryRenderedFeatures(e.point,{layers:ls}); if(!fs.length) return; S._evClick=true; const f=fs[0]; const ov=f.layer.id==='poi-ov-c'; const cat=ov?CATS.find(x=>x.id===f.properties.cat):CATS.find(x=>'poi-cat-'+x.id===f.layer.id); if(cat) poiCard(f.geometry.coordinates.slice(),ov?(f.properties.n||''):poiName(f.properties),cat); });
+  map.on('moveend',()=>{ if(!poiSel.size) return; clearTimeout(S._poiMv); S._poiMv=setTimeout(()=>{ poiOvDraw(); poiOvFetch(false); },900); }); }
 
 // ---------- speed limit, speed cameras, speedometer ----------
 // Limits and cameras come from OpenStreetMap through Overpass (public mirrors, best effort). Coverage is whatever volunteers mapped.

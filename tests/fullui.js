@@ -23,9 +23,18 @@ for(const lang of ['ar','en']){
   let r=await tap('#cats button[data-c="fuel"]');
   const s1=await p.evaluate(()=>({sel:localStorage.getItem('poiSel'),pressed:document.querySelector('#cats button[data-c="fuel"]')?.getAttribute('aria-pressed'),layer:!!window.__map.getLayer('poi-cat-fuel')}));
   R('chip Fuel tap selects it + adds map layer',!r.err&&/fuel/.test(s1.sel||'')&&s1.pressed==='true'&&s1.layer,r.err||JSON.stringify(s1));
-  await sleep(3500);
-  const feats=await p.evaluate(()=>{const m=window.__map;try{return {z:+m.getZoom().toFixed(1),n:m.queryRenderedFeatures({layers:['poi-cat-fuel']}).length}}catch(e){return {err:e.message}}});
-  R('Fuel places drawn on map (rendered features>0, needs live tiles)',feats.n>0,JSON.stringify(feats));
+  await sleep(9000); // Overpass fetch for low zooms can take a few seconds
+  const feats=await p.evaluate(()=>{const m=window.__map;const cnt=l=>{try{return m.getLayer(l)?m.queryRenderedFeatures({layers:[l]}).length:0}catch(e){return 0}};return {z:+m.getZoom().toFixed(1),tile:cnt('poi-cat-fuel'),ov:cnt('poi-ov-c')};});
+  R('Fuel places drawn on map (tile layer z14+, Overpass markers below)',(feats.tile+feats.ov)>0,JSON.stringify(feats));
+  const voice=await p.evaluate(()=>({pending:!!window.__S._poiVoiceWant,ovN:(window.__S._poiOv&&window.__S._poiOv.feats.length)||0}));
+  R('Fuel voice alert resolved (nearest place announced or none found)',!voice.pending&&voice.ovN>0,JSON.stringify(voice));
+  for(const cid of ['food','cafe','parking','pharm','hosp','atm','shop','hotel','mosque','wc']){
+    let rr=await tap('#cats button[data-c="'+cid+'"]');
+    const okc=await p.evaluate(i=>localStorage.getItem('poiSel').includes(i),cid);
+    R('chip '+cid+' tap selects it',!rr.err&&okc,rr.err||'');
+    await tap('#cats button[data-c="__clear"]');
+  }
+  R('no JS errors during category chips',errs.length===0,errs.slice(0,3).join(' | '));
   r=await tap('#cats button[data-c="repair"]');R('chip Car repair tap',!r.err&&(await p.evaluate(()=>localStorage.getItem('poiSel'))).includes('repair'),r.err||'');
   const sc=await p.evaluate(()=>{const c=document.getElementById('cats');return {sw:c.scrollWidth,cw:c.clientWidth}});
   const cc=await center('#cats');
