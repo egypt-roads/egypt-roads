@@ -1088,9 +1088,24 @@ function poiDraw(){ if(!mapReady) return; poiClear(); for(const id of poiSel){ c
 // Basemap vector tiles only carry POIs from ~z13.5. Below that, chip markers come from OpenStreetMap
 // through Overpass for the visible area (same data family as the tiles: unofficial, best effort).
 const POI_OV_MINZ=10;
-const OV_Q={fuel:'["amenity"="fuel"]',repair:'["shop"="car_repair"]',food:'["amenity"~"^(restaurant|fast_food)$"]',cafe:'["amenity"="cafe"]',parking:'["amenity"="parking"]',pharm:'["amenity"="pharmacy"]',hosp:'["amenity"~"^(hospital|clinic)$"]',atm:'["amenity"~"^(atm|bank)$"]',shop:'["shop"~"^(supermarket|convenience)$"]',hotel:'["tourism"="hotel"]',mosque:'["amenity"="place_of_worship"]["religion"="muslim"]',wc:'["amenity"="toilets"]'};
-function ovMatch(c,tg){ const a=tg.amenity,sh=tg.shop,to=tg.tourism;
-  switch(c.id){ case 'fuel':return a==='fuel'; case 'repair':return sh==='car_repair'; case 'food':return a==='restaurant'||a==='fast_food'; case 'cafe':return a==='cafe'; case 'parking':return a==='parking'; case 'pharm':return a==='pharmacy'; case 'hosp':return a==='hospital'||a==='clinic'; case 'atm':return a==='atm'||a==='bank'; case 'shop':return sh==='supermarket'||sh==='convenience'; case 'hotel':return to==='hotel'; case 'mosque':return a==='place_of_worship'&&tg.religion==='muslim'; case 'wc':return a==='toilets'; } return false; }
+const OV_TAGS={fuel:['amenity:fuel'],repair:['shop:car_repair'],food:['amenity:restaurant','amenity:fast_food'],cafe:['amenity:cafe'],parking:['amenity:parking'],pharm:['amenity:pharmacy'],hosp:['amenity:hospital','amenity:clinic'],atm:['amenity:atm','amenity:bank'],shop:['shop:supermarket','shop:convenience'],hotel:['tourism:hotel'],mosque:['amenity:place_of_worship'],wc:['amenity:toilets']};
+// One tag query with fallbacks: Photon reverse (same service as app search) -> Nominatim viewbox -> Overpass mirrors.
+// Returns a list of {lon,lat,tg,nm}, [] when a source answered but found nothing, null when every source failed.
+async function poiTagQuery(c,tag,b){ const ctr=map.getCenter(); const rad=Math.min(40000,Math.max(8000,Math.round(hav([b.getWest(),b.getSouth()],[b.getEast(),b.getNorth()])/2)));
+  try{ const r=await fetchT(`${CFG.GEOCODER_URL}/reverse?lon=${ctr.lng}&lat=${ctr.lat}&osm_tag=${encodeURIComponent(tag)}&radius=${rad}&limit=40`,null,10000);
+    if(r.ok){ const j=await r.json(); if(j&&j.features) return j.features.map(f=>{ const g=f.geometry&&f.geometry.coordinates, p=f.properties||{}; if(!g) return null;
+      const nm=lang==='ar'?(p['name:ar']||p.name||p['name:en']||''):(p['name:en']||p.name||p['name:ar']||'');
+      return {lon:+g[0],lat:+g[1],tg:p,nm}; }).filter(x=>x&&isFinite(x.lon)&&inEgypt([x.lon,x.lat])); } }catch{}
+  try{ const vb=[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].join(',');
+    const r=await fetchT(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=40&bounded=1&viewbox=${vb}&namedetails=1&accept-language=${lang==='ar'?'ar':'en'}&q=${encodeURIComponent('['+tag+']')}`,null,10000);
+    if(r.ok){ const j=await r.json(); if(j) return j.map(x=>{ const nd=x.namedetails||{}; const nm=nd['name:ar']||nd.name||(x.display_name||'').split(',')[0].trim();
+      return {lon:+x.lon,lat:+x.lat,tg:{},nm}; }).filter(x=>isFinite(x.lon)&&inEgypt([x.lon,x.lat])); } }catch{}
+  const kv=tag.split(':'), bb=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].map(x=>x.toFixed(4)).join(',');
+  const els=await overpass(`[out:json][timeout:25];(node["${kv[0]}"="${kv[1]}"](${bb});way["${kv[0]}"="${kv[1]}"](${bb}););out center tags 60;`);
+  if(!els) return null;
+  return els.map(e=>{ const lat=e.lat!=null?e.lat:(e.center&&e.center.lat), lon=e.lon!=null?e.lon:(e.center&&e.center.lon); if(lat==null) return null; const tg=e.tags||{};
+    const nm=lang==='ar'?(tg['name:ar']||tg.name||tg['name:en']||''):(tg['name:en']||tg.name||tg['name:ar']||'');
+    return {lon,lat,tg,nm}; }).filter(x=>x&&inEgypt([x.lon,x.lat])); }
 function poiOvDraw(){ if(!mapReady) return; const show=poiSel.size&&map.getZoom()<POI_MINZ-0.5; const feats=(show&&S._poiOv?S._poiOv.feats:[])||[];
   const fc={type:'FeatureCollection',features:feats.map(f=>({type:'Feature',properties:{id:f.id,c:f.c.c,n:f.n,cat:f.c.id},geometry:{type:'Point',coordinates:f.p}}))};
   if(map.getSource('poi-ov')){ map.getSource('poi-ov').setData(fc); return; }
@@ -1101,19 +1116,20 @@ async function poiOvFetch(force){ if(!mapReady||!poiSel.size) return; const z=ma
   if(z>=POI_MINZ-0.5||z<POI_OV_MINZ) return;
   const b=map.getBounds(), key=[...poiSel].sort().join(',')+'@'+[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].map(x=>x.toFixed(2)).join(',');
   if(!force&&S._poiOv&&S._poiOv.key===key) return; if(S._poiBusy) return;
-  const cats=[...poiSel].map(id=>CATS.find(x=>x.id===id)).filter(c=>c&&OV_Q[c.id]); if(!cats.length) return;
-  const bb=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].map(x=>x.toFixed(4)).join(',');
-  const q='[out:json][timeout:25];('+cats.map(c=>'node'+OV_Q[c.id]+'('+bb+');way'+OV_Q[c.id]+'('+bb+')').join(';')+');out center tags 150;';
-  S._poiBusy=true; let els=null; try{ els=await overpass(q); }finally{ S._poiBusy=false; }
-  if(!els){ if(S._poiVoiceWant){ S._poiVoiceWant=null; toast(t('mapSlow'),3500); }
+  const cats=[...poiSel].map(id=>CATS.find(x=>x.id===id)).filter(c=>c&&OV_TAGS[c.id]); if(!cats.length) return;
+  S._poiBusy=true; let ok=false; const feats=[],seen=new Set();
+  try{ for(const c of cats){ let got=null;
+      for(const tag of OV_TAGS[c.id]){ const r=await poiTagQuery(c,tag,b); if(r!=null){ ok=true; got=(got||[]).concat(r); } }
+      if(!got) continue;
+      for(const x of got){ if(c.id==='mosque'&&x.tg.religion&&x.tg.religion!=='muslim') continue;
+        const k=c.id+x.lon.toFixed(4)+x.lat.toFixed(4); if(seen.has(k)) continue; seen.add(k);
+        feats.push({id:'ovq'+k,p:[x.lon,x.lat],c,n:x.nm||''}); } }
+  }finally{ S._poiBusy=false; }
+  if(!ok){ if(S._poiVoiceWant){ S._poiVoiceWant=null; toast(t('mapSlow'),3500); }
     S._poiTries=S._poiTries||{}; const n=(S._poiTries[key]||0)+1; S._poiTries[key]=n;
     if(n<=2){ clearTimeout(S._poiRetry); S._poiRetry=setTimeout(()=>{ if(poiSel.size) poiOvFetch(true); },15000); }
     return; }
   if(S._poiTries) delete S._poiTries[key];
-  const feats=[],seen=new Set();
-  for(const e of els){ const lat=e.lat!=null?e.lat:(e.center&&e.center.lat), lon=e.lon!=null?e.lon:(e.center&&e.center.lon); if(lat==null||!inEgypt([lon,lat])) continue;
-    const tg=e.tags||{}, c=cats.find(cc=>ovMatch(cc,tg)); if(!c) continue; const k=c.id+e.type+e.id; if(seen.has(k)) continue; seen.add(k);
-    feats.push({id:'ov'+e.type[0]+e.id,p:[lon,lat],c,n:lang==='ar'?(tg['name:ar']||tg.name||tg['name:en']||''):(tg['name:en']||tg.name||tg['name:ar']||'')}); }
   S._poiOv={key,feats}; poiOvDraw(); poiVoiceCheck(); }
 function poiKick(force){ if(!mapReady) return; const z=map.getZoom();
   if(poiSel.size&&z<POI_OV_MINZ){ toast(t('poiZoom'),3500); map.easeTo({center:S.me||map.getCenter(),zoom:11,duration:900}); }
