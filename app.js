@@ -33,7 +33,7 @@ function applyLang(){
   $('langBtn').textContent=lang==='ar'?'EN':'ع';
   $('goBtn').textContent=t('go'); $('simBtn').textContent=t('sim'); $('backRouteBtn').setAttribute('aria-label',t('cancelTrip')); $('stopBtn').textContent=t('stop'); $('reportBtn').textContent='⚠'; $('reportBtn').setAttribute('aria-label',t('report')); $('rerBtn').textContent=t('rerouteBtn');
   $('simLbl').textContent=t('speedLbl');
-  $('demoTag').textContent='v'+CFG.APP_VER+' · '+(DEMO?t('demoMode'):t('liveMode'));
+  // v1.0 final: demo banner removed (Salem, 83048188); version lives on the splash and in the info modal
   fillSelects(); renderSummary(); renderSteps();
   if(S.nav) setBanner();
   if(mapReady) setMapLabels();
