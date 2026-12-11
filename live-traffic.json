@@ -349,24 +349,6 @@
  ],
  "areas": [
   {
-   "key": "delta",
-   "name_ar": "الدلتا",
-   "name_en": "Delta",
-   "incidents": 26,
-   "closed": 5,
-   "roadworks": 21,
-   "live": true
-  },
-  {
-   "key": "canal",
-   "name_ar": "مدن القناة",
-   "name_en": "Canal cities",
-   "incidents": 6,
-   "closed": 4,
-   "roadworks": 2,
-   "live": true
-  },
-  {
    "key": "cairo",
    "name_ar": "القاهرة الكبرى",
    "name_en": "Greater Cairo",
@@ -382,6 +364,24 @@
    "incidents": 59,
    "closed": 13,
    "roadworks": 6,
+   "live": true
+  },
+  {
+   "key": "delta",
+   "name_ar": "الدلتا",
+   "name_en": "Delta",
+   "incidents": 27,
+   "closed": 5,
+   "roadworks": 21,
+   "live": true
+  },
+  {
+   "key": "canal",
+   "name_ar": "مدن القناة",
+   "name_en": "Canal cities",
+   "incidents": 8,
+   "closed": 4,
+   "roadworks": 2,
    "live": true
   }
  ],
@@ -452,7 +452,7 @@
    "checked_at": "2026-12-11T05:15:53+00:00"
   }
  ],
- "generated_at": "2026-12-11T18:32:03+00:00",
+ "generated_at": "2026-12-11T19:48:48+00:00",
  "upper_checked_at": "2026-12-11T05:15:53+00:00",
  "source": "TomTom Traffic API",
  "attribution": "Live traffic data © TomTom"
