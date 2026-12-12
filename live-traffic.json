@@ -397,7 +397,7 @@
    "freeFlowSpeed": 21,
    "ratio": 1.0,
    "live": false,
-   "checked_at": "2026-12-11T05:15:53+00:00"
+   "checked_at": "2026-12-12T04:59:55+00:00"
   },
   {
    "id": "assiut",
@@ -410,7 +410,7 @@
    "freeFlowSpeed": 19,
    "ratio": 1.0,
    "live": false,
-   "checked_at": "2026-12-11T05:15:53+00:00"
+   "checked_at": "2026-12-12T04:59:55+00:00"
   },
   {
    "id": "sohag",
@@ -423,7 +423,7 @@
    "freeFlowSpeed": 23,
    "ratio": 1.0,
    "live": false,
-   "checked_at": "2026-12-11T05:15:53+00:00"
+   "checked_at": "2026-12-12T04:59:55+00:00"
   },
   {
    "id": "luxor",
@@ -436,7 +436,7 @@
    "freeFlowSpeed": 19,
    "ratio": 1.0,
    "live": false,
-   "checked_at": "2026-12-11T05:15:53+00:00"
+   "checked_at": "2026-12-12T04:59:55+00:00"
   },
   {
    "id": "aswan",
@@ -449,11 +449,11 @@
    "freeFlowSpeed": 24,
    "ratio": 1.0,
    "live": false,
-   "checked_at": "2026-12-11T05:15:53+00:00"
+   "checked_at": "2026-12-12T04:59:55+00:00"
   }
  ],
  "generated_at": "2026-12-12T03:50:56+00:00",
- "upper_checked_at": "2026-12-11T05:15:53+00:00",
+ "upper_checked_at": "2026-12-12T04:59:55+00:00",
  "source": "TomTom Traffic API",
  "attribution": "Live traffic data © TomTom"
 }
