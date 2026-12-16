@@ -54,9 +54,9 @@
    "lat": 30.038,
    "radius": 2500,
    "region": "cairo",
-   "currentSpeed": 42,
+   "currentSpeed": 43,
    "freeFlowSpeed": 50,
-   "ratio": 0.84,
+   "ratio": 0.86,
    "confidence": 1,
    "closed": false,
    "live": true
@@ -84,10 +84,10 @@
    "lat": 30.05,
    "radius": 2500,
    "region": "cairo",
-   "currentSpeed": 32,
-   "freeFlowSpeed": 32,
-   "ratio": 1.0,
-   "confidence": 0.5,
+   "currentSpeed": 28,
+   "freeFlowSpeed": 31,
+   "ratio": 0.903,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -159,10 +159,10 @@
    "lat": 29.97,
    "radius": 2200,
    "region": "cairo",
-   "currentSpeed": 40,
-   "freeFlowSpeed": 43,
-   "ratio": 0.93,
-   "confidence": 0.985,
+   "currentSpeed": 42,
+   "freeFlowSpeed": 42,
+   "ratio": 1.0,
+   "confidence": 0.5,
    "closed": false,
    "live": true
   },
@@ -349,24 +349,6 @@
  ],
  "areas": [
   {
-   "key": "cairo",
-   "name_ar": "القاهرة الكبرى",
-   "name_en": "Greater Cairo",
-   "incidents": 259,
-   "closed": 107,
-   "roadworks": 141,
-   "live": true
-  },
-  {
-   "key": "alex",
-   "name_ar": "إسكندرية",
-   "name_en": "Alexandria",
-   "incidents": 19,
-   "closed": 15,
-   "roadworks": 4,
-   "live": true
-  },
-  {
    "key": "delta",
    "name_ar": "الدلتا",
    "name_en": "Delta",
@@ -382,6 +364,24 @@
    "incidents": 6,
    "closed": 3,
    "roadworks": 0,
+   "live": true
+  },
+  {
+   "key": "cairo",
+   "name_ar": "القاهرة الكبرى",
+   "name_en": "Greater Cairo",
+   "incidents": 247,
+   "closed": 106,
+   "roadworks": 140,
+   "live": true
+  },
+  {
+   "key": "alex",
+   "name_ar": "إسكندرية",
+   "name_en": "Alexandria",
+   "incidents": 25,
+   "closed": 15,
+   "roadworks": 4,
    "live": true
   }
  ],
@@ -452,7 +452,7 @@
    "checked_at": "2026-12-16T04:19:07+00:00"
   }
  ],
- "generated_at": "2026-12-16T07:24:44+00:00",
+ "generated_at": "2026-12-16T08:09:18+00:00",
  "upper_checked_at": "2026-12-16T04:19:07+00:00",
  "source": "TomTom Traffic API",
  "attribution": "Live traffic data © TomTom"
