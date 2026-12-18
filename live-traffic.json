@@ -9,9 +9,9 @@
    "lat": 30.057,
    "radius": 2500,
    "region": "cairo",
-   "currentSpeed": 22,
+   "currentSpeed": 21,
    "freeFlowSpeed": 28,
-   "ratio": 0.786,
+   "ratio": 0.75,
    "confidence": 1,
    "closed": false,
    "live": true
@@ -24,10 +24,10 @@
    "lat": 30.071,
    "radius": 2000,
    "region": "cairo",
-   "currentSpeed": 33,
-   "freeFlowSpeed": 33,
-   "ratio": 1.0,
-   "confidence": 1,
+   "currentSpeed": 17,
+   "freeFlowSpeed": 31,
+   "ratio": 0.548,
+   "confidence": 0.913,
    "closed": false,
    "live": true
   },
@@ -69,10 +69,10 @@
    "lat": 30.062,
    "radius": 2200,
    "region": "cairo",
-   "currentSpeed": 13,
-   "freeFlowSpeed": 17,
-   "ratio": 0.765,
-   "confidence": 0.836,
+   "currentSpeed": 9,
+   "freeFlowSpeed": 16,
+   "ratio": 0.562,
+   "confidence": 0.899,
    "closed": false,
    "live": true
   },
@@ -349,24 +349,6 @@
  ],
  "areas": [
   {
-   "key": "cairo",
-   "name_ar": "القاهرة الكبرى",
-   "name_en": "Greater Cairo",
-   "incidents": 329,
-   "closed": 113,
-   "roadworks": 135,
-   "live": true
-  },
-  {
-   "key": "alex",
-   "name_ar": "إسكندرية",
-   "name_en": "Alexandria",
-   "incidents": 33,
-   "closed": 14,
-   "roadworks": 4,
-   "live": true
-  },
-  {
    "key": "delta",
    "name_ar": "الدلتا",
    "name_en": "Delta",
@@ -382,6 +364,24 @@
    "incidents": 4,
    "closed": 2,
    "roadworks": 0,
+   "live": true
+  },
+  {
+   "key": "cairo",
+   "name_ar": "القاهرة الكبرى",
+   "name_en": "Greater Cairo",
+   "incidents": 307,
+   "closed": 112,
+   "roadworks": 133,
+   "live": true
+  },
+  {
+   "key": "alex",
+   "name_ar": "إسكندرية",
+   "name_en": "Alexandria",
+   "incidents": 36,
+   "closed": 13,
+   "roadworks": 5,
    "live": true
   }
  ],
@@ -452,7 +452,7 @@
    "checked_at": "2026-12-18T04:22:57+00:00"
   }
  ],
- "generated_at": "2026-12-18T15:00:13+00:00",
+ "generated_at": "2026-12-18T15:46:52+00:00",
  "upper_checked_at": "2026-12-18T04:22:57+00:00",
  "source": "TomTom Traffic API",
  "attribution": "Live traffic data © TomTom"
