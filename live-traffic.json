@@ -12,7 +12,7 @@
    "currentSpeed": 29,
    "freeFlowSpeed": 29,
    "ratio": 1.0,
-   "confidence": 0.5,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -27,7 +27,7 @@
    "currentSpeed": 33,
    "freeFlowSpeed": 33,
    "ratio": 1.0,
-   "confidence": 0.5,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -42,7 +42,7 @@
    "currentSpeed": 45,
    "freeFlowSpeed": 45,
    "ratio": 1.0,
-   "confidence": 0.5,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -57,7 +57,7 @@
    "currentSpeed": 49,
    "freeFlowSpeed": 49,
    "ratio": 1.0,
-   "confidence": 0.5,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -72,7 +72,7 @@
    "currentSpeed": 18,
    "freeFlowSpeed": 18,
    "ratio": 1.0,
-   "confidence": 0.5,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -87,7 +87,7 @@
    "currentSpeed": 32,
    "freeFlowSpeed": 32,
    "ratio": 1.0,
-   "confidence": 0.5,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -102,7 +102,7 @@
    "currentSpeed": 65,
    "freeFlowSpeed": 65,
    "ratio": 1.0,
-   "confidence": 0.5,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -117,7 +117,7 @@
    "currentSpeed": 42,
    "freeFlowSpeed": 42,
    "ratio": 1.0,
-   "confidence": 0.5,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -132,7 +132,7 @@
    "currentSpeed": 61,
    "freeFlowSpeed": 61,
    "ratio": 1.0,
-   "confidence": 0.5,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -147,7 +147,7 @@
    "currentSpeed": 48,
    "freeFlowSpeed": 48,
    "ratio": 1.0,
-   "confidence": 0.5,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -162,7 +162,7 @@
    "currentSpeed": 42,
    "freeFlowSpeed": 42,
    "ratio": 1.0,
-   "confidence": 0.5,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -177,7 +177,7 @@
    "currentSpeed": 68,
    "freeFlowSpeed": 68,
    "ratio": 1.0,
-   "confidence": 0.5,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -192,7 +192,7 @@
    "currentSpeed": 86,
    "freeFlowSpeed": 86,
    "ratio": 1.0,
-   "confidence": 0.5,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -207,7 +207,7 @@
    "currentSpeed": 59,
    "freeFlowSpeed": 59,
    "ratio": 1.0,
-   "confidence": 0.5,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -222,7 +222,7 @@
    "currentSpeed": 76,
    "freeFlowSpeed": 76,
    "ratio": 1.0,
-   "confidence": 0.5,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -237,7 +237,7 @@
    "currentSpeed": 46,
    "freeFlowSpeed": 46,
    "ratio": 1.0,
-   "confidence": 0.5,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -252,7 +252,7 @@
    "currentSpeed": 32,
    "freeFlowSpeed": 32,
    "ratio": 1.0,
-   "confidence": 0.5,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -267,7 +267,7 @@
    "currentSpeed": 23,
    "freeFlowSpeed": 23,
    "ratio": 1.0,
-   "confidence": 0.5,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -282,7 +282,7 @@
    "currentSpeed": 25,
    "freeFlowSpeed": 25,
    "ratio": 1.0,
-   "confidence": 0.5,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -297,7 +297,7 @@
    "currentSpeed": 27,
    "freeFlowSpeed": 27,
    "ratio": 1.0,
-   "confidence": 0.5,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -312,7 +312,7 @@
    "currentSpeed": 24,
    "freeFlowSpeed": 24,
    "ratio": 1.0,
-   "confidence": 0.5,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -327,7 +327,7 @@
    "currentSpeed": 21,
    "freeFlowSpeed": 21,
    "ratio": 1.0,
-   "confidence": 0.5,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -342,7 +342,7 @@
    "currentSpeed": 44,
    "freeFlowSpeed": 44,
    "ratio": 1.0,
-   "confidence": 0.5,
+   "confidence": 1,
    "closed": false,
    "live": true
   }
@@ -370,7 +370,7 @@
    "key": "cairo",
    "name_ar": "القاهرة الكبرى",
    "name_en": "Greater Cairo",
-   "incidents": 205,
+   "incidents": 206,
    "closed": 114,
    "roadworks": 138,
    "live": true
@@ -379,8 +379,8 @@
    "key": "alex",
    "name_ar": "إسكندرية",
    "name_en": "Alexandria",
-   "incidents": 20,
-   "closed": 14,
+   "incidents": 18,
+   "closed": 15,
    "roadworks": 4,
    "live": true
   }
@@ -452,7 +452,7 @@
    "checked_at": "2026-12-18T04:22:57+00:00"
   }
  ],
- "generated_at": "2026-12-18T03:55:54+00:00",
+ "generated_at": "2026-12-18T04:56:20+00:00",
  "upper_checked_at": "2026-12-18T04:22:57+00:00",
  "source": "TomTom Traffic API",
  "attribution": "Live traffic data © TomTom"
