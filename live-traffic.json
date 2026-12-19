@@ -370,17 +370,17 @@
    "key": "cairo",
    "name_ar": "القاهرة الكبرى",
    "name_en": "Greater Cairo",
-   "incidents": 218,
-   "closed": 111,
-   "roadworks": 127,
+   "incidents": 224,
+   "closed": 113,
+   "roadworks": 131,
    "live": true
   },
   {
    "key": "alex",
    "name_ar": "إسكندرية",
    "name_en": "Alexandria",
-   "incidents": 19,
-   "closed": 15,
+   "incidents": 23,
+   "closed": 14,
    "roadworks": 4,
    "live": true
   }
@@ -452,7 +452,7 @@
    "checked_at": "2026-12-19T04:16:16+00:00"
   }
  ],
- "generated_at": "2026-12-19T07:53:46+00:00",
+ "generated_at": "2026-12-19T08:49:12+00:00",
  "upper_checked_at": "2026-12-19T04:16:16+00:00",
  "source": "TomTom Traffic API",
  "attribution": "Live traffic data © TomTom"
