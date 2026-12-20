@@ -9,10 +9,10 @@
    "lat": 30.057,
    "radius": 2500,
    "region": "cairo",
-   "currentSpeed": 24,
+   "currentSpeed": 22,
    "freeFlowSpeed": 28,
-   "ratio": 0.857,
-   "confidence": 0.995,
+   "ratio": 0.786,
+   "confidence": 0.997,
    "closed": false,
    "live": true
   },
@@ -24,10 +24,10 @@
    "lat": 30.071,
    "radius": 2000,
    "region": "cairo",
-   "currentSpeed": 27,
+   "currentSpeed": 33,
    "freeFlowSpeed": 33,
-   "ratio": 0.818,
-   "confidence": 0.918,
+   "ratio": 1.0,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -54,9 +54,9 @@
    "lat": 30.038,
    "radius": 2500,
    "region": "cairo",
-   "currentSpeed": 49,
-   "freeFlowSpeed": 49,
-   "ratio": 1.0,
+   "currentSpeed": 45,
+   "freeFlowSpeed": 50,
+   "ratio": 0.9,
    "confidence": 1,
    "closed": false,
    "live": true
@@ -84,9 +84,9 @@
    "lat": 30.05,
    "radius": 2500,
    "region": "cairo",
-   "currentSpeed": 18,
-   "freeFlowSpeed": 32,
-   "ratio": 0.562,
+   "currentSpeed": 21,
+   "freeFlowSpeed": 31,
+   "ratio": 0.677,
    "confidence": 1,
    "closed": false,
    "live": true
@@ -144,9 +144,9 @@
    "lat": 30.03,
    "radius": 2500,
    "region": "cairo",
-   "currentSpeed": 39,
+   "currentSpeed": 48,
    "freeFlowSpeed": 48,
-   "ratio": 0.812,
+   "ratio": 1.0,
    "confidence": 1,
    "closed": false,
    "live": true
@@ -249,10 +249,10 @@
    "lat": 31.3,
    "radius": 3000,
    "region": "alex",
-   "currentSpeed": 26,
-   "freeFlowSpeed": 32,
-   "ratio": 0.812,
-   "confidence": 0.972,
+   "currentSpeed": 27,
+   "freeFlowSpeed": 31,
+   "ratio": 0.871,
+   "confidence": 0.962,
    "closed": false,
    "live": true
   },
@@ -264,10 +264,10 @@
    "lat": 30.47,
    "radius": 2500,
    "region": "delta",
-   "currentSpeed": 16,
-   "freeFlowSpeed": 22,
-   "ratio": 0.727,
-   "confidence": 0.556,
+   "currentSpeed": 23,
+   "freeFlowSpeed": 23,
+   "ratio": 1.0,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -279,10 +279,10 @@
    "lat": 30.79,
    "radius": 2200,
    "region": "delta",
-   "currentSpeed": 17,
+   "currentSpeed": 19,
    "freeFlowSpeed": 24,
-   "ratio": 0.708,
-   "confidence": 0.762,
+   "ratio": 0.792,
+   "confidence": 0.881,
    "closed": false,
    "live": true
   },
@@ -349,24 +349,6 @@
  ],
  "areas": [
   {
-   "key": "cairo",
-   "name_ar": "القاهرة الكبرى",
-   "name_en": "Greater Cairo",
-   "incidents": 364,
-   "closed": 113,
-   "roadworks": 136,
-   "live": true
-  },
-  {
-   "key": "alex",
-   "name_ar": "إسكندرية",
-   "name_en": "Alexandria",
-   "incidents": 71,
-   "closed": 14,
-   "roadworks": 6,
-   "live": true
-  },
-  {
    "key": "delta",
    "name_ar": "الدلتا",
    "name_en": "Delta",
@@ -382,6 +364,24 @@
    "incidents": 5,
    "closed": 3,
    "roadworks": 0,
+   "live": true
+  },
+  {
+   "key": "cairo",
+   "name_ar": "القاهرة الكبرى",
+   "name_en": "Greater Cairo",
+   "incidents": 357,
+   "closed": 114,
+   "roadworks": 136,
+   "live": true
+  },
+  {
+   "key": "alex",
+   "name_ar": "إسكندرية",
+   "name_en": "Alexandria",
+   "incidents": 76,
+   "closed": 14,
+   "roadworks": 5,
    "live": true
   }
  ],
@@ -452,7 +452,7 @@
    "checked_at": "2026-12-20T04:16:50+00:00"
   }
  ],
- "generated_at": "2026-12-20T13:12:01+00:00",
+ "generated_at": "2026-12-20T13:59:28+00:00",
  "upper_checked_at": "2026-12-20T04:16:50+00:00",
  "source": "TomTom Traffic API",
  "attribution": "Live traffic data © TomTom"
