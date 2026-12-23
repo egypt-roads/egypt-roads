@@ -159,10 +159,10 @@
    "lat": 29.97,
    "radius": 2200,
    "region": "cairo",
-   "currentSpeed": 39,
+   "currentSpeed": 38,
    "freeFlowSpeed": 43,
-   "ratio": 0.907,
-   "confidence": 0.954,
+   "ratio": 0.884,
+   "confidence": 0.986,
    "closed": false,
    "live": true
   },
@@ -349,24 +349,6 @@
  ],
  "areas": [
   {
-   "key": "cairo",
-   "name_ar": "القاهرة الكبرى",
-   "name_en": "Greater Cairo",
-   "incidents": 230,
-   "closed": 111,
-   "roadworks": 162,
-   "live": true
-  },
-  {
-   "key": "alex",
-   "name_ar": "إسكندرية",
-   "name_en": "Alexandria",
-   "incidents": 16,
-   "closed": 14,
-   "roadworks": 4,
-   "live": true
-  },
-  {
    "key": "delta",
    "name_ar": "الدلتا",
    "name_en": "Delta",
@@ -382,6 +364,24 @@
    "incidents": 5,
    "closed": 4,
    "roadworks": 0,
+   "live": true
+  },
+  {
+   "key": "cairo",
+   "name_ar": "القاهرة الكبرى",
+   "name_en": "Greater Cairo",
+   "incidents": 255,
+   "closed": 109,
+   "roadworks": 162,
+   "live": true
+  },
+  {
+   "key": "alex",
+   "name_ar": "إسكندرية",
+   "name_en": "Alexandria",
+   "incidents": 21,
+   "closed": 14,
+   "roadworks": 4,
    "live": true
   }
  ],
@@ -452,7 +452,7 @@
    "checked_at": "2026-12-23T04:27:12+00:00"
   }
  ],
- "generated_at": "2026-12-23T05:10:41+00:00",
+ "generated_at": "2026-12-23T05:56:48+00:00",
  "upper_checked_at": "2026-12-23T04:27:12+00:00",
  "source": "TomTom Traffic API",
  "attribution": "Live traffic data © TomTom"
