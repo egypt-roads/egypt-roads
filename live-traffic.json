@@ -9,10 +9,10 @@
    "lat": 30.057,
    "radius": 2500,
    "region": "cairo",
-   "currentSpeed": 21,
+   "currentSpeed": 19,
    "freeFlowSpeed": 28,
-   "ratio": 0.75,
-   "confidence": 0.997,
+   "ratio": 0.679,
+   "confidence": 0.972,
    "closed": false,
    "live": true
   },
@@ -69,10 +69,10 @@
    "lat": 30.062,
    "radius": 2200,
    "region": "cairo",
-   "currentSpeed": 10,
+   "currentSpeed": 9,
    "freeFlowSpeed": 16,
-   "ratio": 0.625,
-   "confidence": 0.82,
+   "ratio": 0.562,
+   "confidence": 0.945,
    "closed": false,
    "live": true
   },
@@ -84,9 +84,9 @@
    "lat": 30.05,
    "radius": 2500,
    "region": "cairo",
-   "currentSpeed": 24,
+   "currentSpeed": 32,
    "freeFlowSpeed": 32,
-   "ratio": 0.75,
+   "ratio": 1.0,
    "confidence": 1,
    "closed": false,
    "live": true
@@ -252,7 +252,7 @@
    "currentSpeed": 27,
    "freeFlowSpeed": 32,
    "ratio": 0.844,
-   "confidence": 0.96,
+   "confidence": 0.983,
    "closed": false,
    "live": true
   },
@@ -264,10 +264,10 @@
    "lat": 30.47,
    "radius": 2500,
    "region": "delta",
-   "currentSpeed": 17,
-   "freeFlowSpeed": 22,
-   "ratio": 0.773,
-   "confidence": 0.86,
+   "currentSpeed": 23,
+   "freeFlowSpeed": 23,
+   "ratio": 1.0,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -279,10 +279,10 @@
    "lat": 30.79,
    "radius": 2200,
    "region": "delta",
-   "currentSpeed": 19,
-   "freeFlowSpeed": 25,
-   "ratio": 0.76,
-   "confidence": 0.894,
+   "currentSpeed": 18,
+   "freeFlowSpeed": 23,
+   "ratio": 0.783,
+   "confidence": 0.909,
    "closed": false,
    "live": true
   },
@@ -349,24 +349,6 @@
  ],
  "areas": [
   {
-   "key": "cairo",
-   "name_ar": "القاهرة الكبرى",
-   "name_en": "Greater Cairo",
-   "incidents": 324,
-   "closed": 116,
-   "roadworks": 137,
-   "live": true
-  },
-  {
-   "key": "alex",
-   "name_ar": "إسكندرية",
-   "name_en": "Alexandria",
-   "incidents": 65,
-   "closed": 10,
-   "roadworks": 4,
-   "live": true
-  },
-  {
    "key": "delta",
    "name_ar": "الدلتا",
    "name_en": "Delta",
@@ -382,6 +364,24 @@
    "incidents": 8,
    "closed": 3,
    "roadworks": 0,
+   "live": true
+  },
+  {
+   "key": "cairo",
+   "name_ar": "القاهرة الكبرى",
+   "name_en": "Greater Cairo",
+   "incidents": 333,
+   "closed": 116,
+   "roadworks": 140,
+   "live": true
+  },
+  {
+   "key": "alex",
+   "name_ar": "إسكندرية",
+   "name_en": "Alexandria",
+   "incidents": 57,
+   "closed": 11,
+   "roadworks": 4,
    "live": true
   }
  ],
@@ -452,7 +452,7 @@
    "checked_at": "2026-12-26T04:21:36+00:00"
   }
  ],
- "generated_at": "2026-12-26T13:10:13+00:00",
+ "generated_at": "2026-12-26T13:51:20+00:00",
  "upper_checked_at": "2026-12-26T04:21:36+00:00",
  "source": "TomTom Traffic API",
  "attribution": "Live traffic data © TomTom"
