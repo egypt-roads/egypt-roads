@@ -370,9 +370,9 @@
    "key": "cairo",
    "name_ar": "القاهرة الكبرى",
    "name_en": "Greater Cairo",
-   "incidents": 199,
+   "incidents": 208,
    "closed": 112,
-   "roadworks": 133,
+   "roadworks": 134,
    "live": true
   },
   {
@@ -452,7 +452,7 @@
    "checked_at": "2026-12-26T04:21:36+00:00"
   }
  ],
- "generated_at": "2026-12-26T03:55:02+00:00",
+ "generated_at": "2026-12-26T04:55:05+00:00",
  "upper_checked_at": "2026-12-26T04:21:36+00:00",
  "source": "TomTom Traffic API",
  "attribution": "Live traffic data © TomTom"
