@@ -9,9 +9,9 @@
    "lat": 30.057,
    "radius": 2500,
    "region": "cairo",
-   "currentSpeed": 23,
-   "freeFlowSpeed": 28,
-   "ratio": 0.821,
+   "currentSpeed": 29,
+   "freeFlowSpeed": 29,
+   "ratio": 1.0,
    "confidence": 1,
    "closed": false,
    "live": true
@@ -39,10 +39,10 @@
    "lat": 30.025,
    "radius": 3000,
    "region": "cairo",
-   "currentSpeed": 29,
+   "currentSpeed": 45,
    "freeFlowSpeed": 45,
-   "ratio": 0.644,
-   "confidence": 0.986,
+   "ratio": 1.0,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -54,9 +54,9 @@
    "lat": 30.038,
    "radius": 2500,
    "region": "cairo",
-   "currentSpeed": 41,
+   "currentSpeed": 49,
    "freeFlowSpeed": 49,
-   "ratio": 0.837,
+   "ratio": 1.0,
    "confidence": 1,
    "closed": false,
    "live": true
@@ -84,9 +84,9 @@
    "lat": 30.05,
    "radius": 2500,
    "region": "cairo",
-   "currentSpeed": 21,
+   "currentSpeed": 23,
    "freeFlowSpeed": 31,
-   "ratio": 0.677,
+   "ratio": 0.742,
    "confidence": 1,
    "closed": false,
    "live": true
@@ -264,10 +264,10 @@
    "lat": 30.47,
    "radius": 2500,
    "region": "delta",
-   "currentSpeed": 19,
-   "freeFlowSpeed": 22,
-   "ratio": 0.864,
-   "confidence": 0.5,
+   "currentSpeed": 23,
+   "freeFlowSpeed": 23,
+   "ratio": 1.0,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -370,18 +370,18 @@
    "key": "cairo",
    "name_ar": "القاهرة الكبرى",
    "name_en": "Greater Cairo",
-   "incidents": 369,
-   "closed": 116,
-   "roadworks": 138,
+   "incidents": 288,
+   "closed": 118,
+   "roadworks": 137,
    "live": true
   },
   {
    "key": "alex",
    "name_ar": "إسكندرية",
    "name_en": "Alexandria",
-   "incidents": 37,
+   "incidents": 27,
    "closed": 11,
-   "roadworks": 4,
+   "roadworks": 6,
    "live": true
   }
  ],
@@ -452,7 +452,7 @@
    "checked_at": "2026-12-27T04:27:00+00:00"
   }
  ],
- "generated_at": "2026-12-27T17:41:03+00:00",
+ "generated_at": "2026-12-27T18:53:11+00:00",
  "upper_checked_at": "2026-12-27T04:27:00+00:00",
  "source": "TomTom Traffic API",
  "attribution": "Live traffic data © TomTom"
