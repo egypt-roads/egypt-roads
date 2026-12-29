@@ -69,10 +69,10 @@
    "lat": 30.062,
    "radius": 2200,
    "region": "cairo",
-   "currentSpeed": 18,
+   "currentSpeed": 16,
    "freeFlowSpeed": 18,
-   "ratio": 1.0,
-   "confidence": 1,
+   "ratio": 0.889,
+   "confidence": 0.919,
    "closed": false,
    "live": true
   },
@@ -84,9 +84,9 @@
    "lat": 30.05,
    "radius": 2500,
    "region": "cairo",
-   "currentSpeed": 23,
+   "currentSpeed": 22,
    "freeFlowSpeed": 31,
-   "ratio": 0.742,
+   "ratio": 0.71,
    "confidence": 1,
    "closed": false,
    "live": true
@@ -264,10 +264,10 @@
    "lat": 30.47,
    "radius": 2500,
    "region": "delta",
-   "currentSpeed": 23,
+   "currentSpeed": 19,
    "freeFlowSpeed": 23,
-   "ratio": 1.0,
-   "confidence": 1,
+   "ratio": 0.826,
+   "confidence": 0.5,
    "closed": false,
    "live": true
   },
@@ -279,10 +279,10 @@
    "lat": 30.79,
    "radius": 2200,
    "region": "delta",
-   "currentSpeed": 25,
+   "currentSpeed": 17,
    "freeFlowSpeed": 25,
-   "ratio": 1.0,
-   "confidence": 1,
+   "ratio": 0.68,
+   "confidence": 0.901,
    "closed": false,
    "live": true
   },
@@ -349,24 +349,6 @@
  ],
  "areas": [
   {
-   "key": "cairo",
-   "name_ar": "القاهرة الكبرى",
-   "name_en": "Greater Cairo",
-   "incidents": 298,
-   "closed": 121,
-   "roadworks": 150,
-   "live": true
-  },
-  {
-   "key": "alex",
-   "name_ar": "إسكندرية",
-   "name_en": "Alexandria",
-   "incidents": 29,
-   "closed": 11,
-   "roadworks": 5,
-   "live": true
-  },
-  {
    "key": "delta",
    "name_ar": "الدلتا",
    "name_en": "Delta",
@@ -382,6 +364,24 @@
    "incidents": 6,
    "closed": 2,
    "roadworks": 2,
+   "live": true
+  },
+  {
+   "key": "cairo",
+   "name_ar": "القاهرة الكبرى",
+   "name_en": "Greater Cairo",
+   "incidents": 303,
+   "closed": 122,
+   "roadworks": 147,
+   "live": true
+  },
+  {
+   "key": "alex",
+   "name_ar": "إسكندرية",
+   "name_en": "Alexandria",
+   "incidents": 57,
+   "closed": 11,
+   "roadworks": 4,
    "live": true
   }
  ],
@@ -452,7 +452,7 @@
    "checked_at": "2026-12-29T05:31:24+00:00"
   }
  ],
- "generated_at": "2026-12-29T09:14:03+00:00",
+ "generated_at": "2026-12-29T09:59:29+00:00",
  "upper_checked_at": "2026-12-29T05:31:24+00:00",
  "source": "TomTom Traffic API",
  "attribution": "Live traffic data © TomTom"
