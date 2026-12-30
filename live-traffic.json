@@ -84,9 +84,9 @@
    "lat": 30.05,
    "radius": 2500,
    "region": "cairo",
-   "currentSpeed": 25,
-   "freeFlowSpeed": 32,
-   "ratio": 0.781,
+   "currentSpeed": 22,
+   "freeFlowSpeed": 31,
+   "ratio": 0.71,
    "confidence": 1,
    "closed": false,
    "live": true
@@ -159,10 +159,10 @@
    "lat": 29.97,
    "radius": 2200,
    "region": "cairo",
-   "currentSpeed": 41,
-   "freeFlowSpeed": 43,
-   "ratio": 0.953,
-   "confidence": 0.99,
+   "currentSpeed": 42,
+   "freeFlowSpeed": 42,
+   "ratio": 1.0,
+   "confidence": 1,
    "closed": false,
    "live": true
   },
@@ -264,10 +264,10 @@
    "lat": 30.47,
    "radius": 2500,
    "region": "delta",
-   "currentSpeed": 23,
-   "freeFlowSpeed": 23,
-   "ratio": 1.0,
-   "confidence": 1,
+   "currentSpeed": 19,
+   "freeFlowSpeed": 22,
+   "ratio": 0.864,
+   "confidence": 0.834,
    "closed": false,
    "live": true
   },
@@ -349,24 +349,6 @@
  ],
  "areas": [
   {
-   "key": "cairo",
-   "name_ar": "القاهرة الكبرى",
-   "name_en": "Greater Cairo",
-   "incidents": 282,
-   "closed": 121,
-   "roadworks": 145,
-   "live": true
-  },
-  {
-   "key": "alex",
-   "name_ar": "إسكندرية",
-   "name_en": "Alexandria",
-   "incidents": 26,
-   "closed": 11,
-   "roadworks": 7,
-   "live": true
-  },
-  {
    "key": "delta",
    "name_ar": "الدلتا",
    "name_en": "Delta",
@@ -382,6 +364,24 @@
    "incidents": 4,
    "closed": 2,
    "roadworks": 2,
+   "live": true
+  },
+  {
+   "key": "cairo",
+   "name_ar": "القاهرة الكبرى",
+   "name_en": "Greater Cairo",
+   "incidents": 311,
+   "closed": 123,
+   "roadworks": 152,
+   "live": true
+  },
+  {
+   "key": "alex",
+   "name_ar": "إسكندرية",
+   "name_en": "Alexandria",
+   "incidents": 34,
+   "closed": 11,
+   "roadworks": 8,
    "live": true
   }
  ],
@@ -452,7 +452,7 @@
    "checked_at": "2026-12-30T04:30:19+00:00"
   }
  ],
- "generated_at": "2026-12-30T07:31:48+00:00",
+ "generated_at": "2026-12-30T08:59:03+00:00",
  "upper_checked_at": "2026-12-30T04:30:19+00:00",
  "source": "TomTom Traffic API",
  "attribution": "Live traffic data © TomTom"
