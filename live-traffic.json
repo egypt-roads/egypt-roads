@@ -189,10 +189,10 @@
    "lat": 30.04,
    "radius": 3500,
    "region": "cairo",
-   "currentSpeed": 86,
+   "currentSpeed": 79,
    "freeFlowSpeed": 86,
-   "ratio": 1.0,
-   "confidence": 1,
+   "ratio": 0.919,
+   "confidence": 0.653,
    "closed": false,
    "live": true
   },
@@ -379,7 +379,7 @@
    "key": "alex",
    "name_ar": "إسكندرية",
    "name_en": "Alexandria",
-   "incidents": 19,
+   "incidents": 14,
    "closed": 11,
    "roadworks": 6,
    "live": true
@@ -452,7 +452,7 @@
    "checked_at": "2026-12-29T05:31:24+00:00"
   }
  ],
- "generated_at": "2026-12-30T02:12:24+00:00",
+ "generated_at": "2026-12-30T03:06:11+00:00",
  "upper_checked_at": "2026-12-29T05:31:24+00:00",
  "source": "TomTom Traffic API",
  "attribution": "Live traffic data © TomTom"
